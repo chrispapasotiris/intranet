@@ -178,3 +178,27 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
 }
 .exporter { margin: 0 0 10px; }
 #brand { cursor: pointer; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #262626; --surface: #2e2e2e; --line: #3d3d3d;
+  --text: #e8e8e8; --muted: #9a9a9a;
+  --accent: #04A4C0; --accent-hi: #04A4C0; --accent2: #e0a458; --danger: #c65b4e;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ececec; --surface: #f7f7f7; --line: #d4d4d4;
+  --text: #262626; --muted: #6e6e6e;
+  --accent: #04A4C0; --accent-hi: #04A4C0; --accent2: #a06b1f; --danger: #a84437;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #262626; --surface: #2e2e2e; --line: #3d3d3d;
+  --text: #e8e8e8; --muted: #9a9a9a;
+  --accent: #04A4C0; --accent-hi: #04A4C0; --accent2: #e0a458; --danger: #c65b4e;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ececec; --surface: #f7f7f7; --line: #d4d4d4;
+  --text: #262626; --muted: #6e6e6e;
+  --accent: #04A4C0; --accent-hi: #04A4C0; --accent2: #a06b1f; --danger: #a84437;
+}

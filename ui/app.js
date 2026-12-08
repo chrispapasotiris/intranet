@@ -571,7 +571,7 @@ async function startImport(folder) {
       if (action === 'keep') { await Imp.deleteLibraryFile({ path: s.path }); skipped++; }
       else {
         const placed = await Imp.placeForCreator({ path: s.path, username: name });
-        const reg = store.getLink(s.sha256);
+        const reg = store.getLink(s.sha256) || store.data.items.find(x => x.sha256 === s.sha256 && x.url) || null;
         await store.upsert('items', createItem({
           kind: classify(s.mime, s.name),
           title: s.name, filePath: placed.path, mime: s.mime, sizeBytes: s.size,
@@ -605,8 +605,8 @@ async function exportMedia(move, cid) {
     finally { await listen.remove(); }
     if (move) for (const v of media) { await Imp.deleteLibraryFile({ path: v.filePath }); await store.delete('items', v.id); }
     progress2(100, 'Τέλος: ' + res.files.length + ' αρχεία ' + (move ? 'μεταφέρθηκαν.' : 'αντιγράφηκαν.'));
-    if (move) { currentId = null; searchOpen = false; query = ''; }
-    resetFeed(); render();
+    resetFeed();
+    if (move) goHub(); else render();
   } catch (e) { alert('Σφάλμα εξαγωγής: ' + (e.message || e)); }
   finally { busy = false; }
 }
@@ -636,6 +636,7 @@ function importBackup() {
     if (!f) return;
     try {
       const data = await openBackup(await f.text());
+      if (!Array.isArray(data.links) || !data.links.length) data.links = store.data.links;
       await store.replaceAll(data, 'import');
       resetFeed(); render();
     } catch (e) { alert('Απορρίφθηκε: ' + e.message); }
