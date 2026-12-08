@@ -202,3 +202,9 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
   --text: #262626; --muted: #6e6e6e;
   --accent: #04A4C0; --accent-hi: #04A4C0; --accent2: #a06b1f; --danger: #a84437;
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #212121; --surface: #292929; --line: #383838;
+  --text: #e8e8e8; --muted: #9a9a9a;
+  --accent: #04A4C0; --accent-hi: #04A4C0; --accent2: #e0a458; --danger: #c65b4e;
+}
