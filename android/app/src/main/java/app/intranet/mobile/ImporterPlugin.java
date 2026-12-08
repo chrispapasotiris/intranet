@@ -241,6 +241,40 @@ public class ImporterPlugin extends Plugin {
     } catch (Exception e) { call.reject(e.getMessage()); }
   }
 
+
+  @PluginMethod
+  public void ensureCreatorDir(PluginCall call) {
+    String u = sanitize(call.getString("username", ""));
+    if (u.isEmpty()) { call.reject("Κενό username."); return; }
+    File dir = new File(getContext().getExternalFilesDir(null), "media/" + u);
+    dir.mkdirs();
+    JSObject o = new JSObject();
+    o.put("dir", dir.getAbsolutePath());
+    call.resolve(o);
+  }
+
+  @PluginMethod
+  public void placeForCreator(PluginCall call) {
+    try {
+      File base = new File(getContext().getExternalFilesDir(null), "media").getCanonicalFile();
+      File src = new File(call.getString("path")).getCanonicalFile();
+      if (!src.getPath().startsWith(base.getPath() + File.separator)) { call.reject("Εκτός βιβλιοθήκης."); return; }
+      String u = sanitize(call.getString("username", ""));
+      if (u.isEmpty()) { call.reject("Κενό username."); return; }
+      File dir = new File(base, u);
+      dir.mkdirs();
+      File dest = new File(dir, src.getName());
+      if (!src.equals(dest) && !src.renameTo(dest)) { call.reject("Αποτυχία μετακίνησης στον φάκελο δημιουργού."); return; }
+      JSObject o = new JSObject();
+      o.put("path", dest.getAbsolutePath());
+      call.resolve(o);
+    } catch (Exception e) { call.reject(e.getMessage()); }
+  }
+
+  private static String sanitize(String s) {
+    return s == null ? "" : s.trim().replaceAll("[^A-Za-z0-9._-]", "_");
+  }
+
   private static String hex(byte[] b) {
     StringBuilder s = new StringBuilder();
     for (byte x : b) s.append(String.format("%02x", x));
