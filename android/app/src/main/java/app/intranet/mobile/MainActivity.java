@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(ImporterPlugin.class);
     registerPlugin(ExporterPlugin.class);
     super.onCreate(savedInstanceState);
+    bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
     density = getResources().getDisplayMetrics().density;
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     if (Build.VERSION.SDK_INT >= 28) {

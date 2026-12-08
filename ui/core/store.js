@@ -1,33 +1,35 @@
 import { normalizeStamps, softDelete, restore, uid } from './model.js';
 
-export const STORES = ['creators', 'categories', 'items', 'snapshots'];
-const DATA_STORES = ['creators', 'categories', 'items'];
+export const STORES = ['creators', 'categories', 'items', 'snapshots', 'links'];
+const DATA_STORES = ['creators', 'categories', 'items', 'links'];
 const MAX_RECORDS = 50000;
 export const MAX_SNAPSHOTS = 10;
 
 export function validateData(d) {
   if (!d || typeof d !== 'object') throw new Error('Μη έγκυρα δεδομένα.');
-  for (const k of DATA_STORES)
+  for (const k of ['creators', 'categories', 'items'])
     if (!Array.isArray(d[k])) throw new Error('Λείπει πίνακας: ' + k);
-  const total = DATA_STORES.reduce((n, k) => n + d[k].length, 0);
+  const total = ['creators', 'categories', 'items'].reduce((n, k) => n + d[k].length, 0);
   if (total > MAX_RECORDS) throw new Error('Πάρα πολλές εγγραφές.');
   const out = {};
-  for (const k of DATA_STORES) out[k] = d[k].map(normalizeStamps);
+  for (const k of ['creators', 'categories', 'items']) out[k] = d[k].map(normalizeStamps);
+  out.links = Array.isArray(d.links) ? d.links.filter(l => l && typeof l.sha256 === 'string') : [];
   return out;
 }
 
 export class Store {
   constructor(adapter) {
     this.a = adapter;
-    this.data = { creators: [], categories: [], items: [] };
+    this.data = { creators: [], categories: [], items: [], links: [] };
     this.snapshots = [];
   }
   async load() {
-    const [c, cat, it, sn] = await Promise.all(STORES.map(s => this.a.all(s)));
+    const [c, cat, it, sn, lk] = await Promise.all(STORES.map(s => this.a.all(s)));
     this.data = {
       creators: c.map(normalizeStamps),
       categories: cat.map(normalizeStamps),
-      items: it.map(normalizeStamps)
+      items: it.map(normalizeStamps),
+      links: lk || []
     };
     this.snapshots = sn || [];
     return this;
@@ -40,6 +42,20 @@ export class Store {
     await this.a.batch([{ type: 'put', store: kind, value: rec }]);
     return rec;
   }
+  /* Μητρώο συνδέσμων ανά SHA-256: ΜΙΑ εγγραφή ανά περιεχόμενο, ποτέ διπλότυπη. */
+  async setLink(sha, url, rawUrl) {
+    if (!sha) throw new Error('Λείπει sha256.');
+    const now = new Date().toISOString();
+    const existing = this.data.links.find(l => l.sha256 === sha);
+    const rec = existing
+      ? { ...existing, url, rawUrl: rawUrl || url, updatedAt: now }
+      : { id: uid(), sha256: sha, url, rawUrl: rawUrl || url, createdAt: now, updatedAt: now };
+    const i = this.data.links.findIndex(l => l.sha256 === sha);
+    if (i >= 0) this.data.links[i] = rec; else this.data.links.push(rec);
+    await this.a.batch([{ type: 'put', store: 'links', value: rec }]);
+    return rec;
+  }
+  getLink(sha) { return this.data.links.find(l => l.sha256 === sha) || null; }
   async delete(kind, id) {
     const list = this.data[kind];
     const i = list.findIndex(r => r.id === id);

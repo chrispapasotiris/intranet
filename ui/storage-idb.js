@@ -1,5 +1,5 @@
 import { STORES } from './core/store.js';
-const DB = 'intranet', VER = 1;
+const DB = 'intranet', VER = 2;
 
 export function idbAdapter() {
   let dbp = null;

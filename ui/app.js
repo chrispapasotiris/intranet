@@ -5,25 +5,35 @@ import { sealBackup, openBackup } from './core/backup.js';
 import { createCreator, createCategory, createItem } from './core/model.js';
 import { findDuplicate, fmtSize, fmtDur } from './core/dedupe.js';
 import { classify } from './core/classify.js';
+import { canonicalize } from './core/urls.js';
+import { loadPrefs, savePrefs } from './core/prefs.js';
 
 const app = document.getElementById('app');
 const adapter = ('indexedDB' in globalThis) ? idbAdapter() : memoryAdapter();
 const store = await new Store(adapter).load();
+let prefs = loadPrefs();
 
-/* Αυτόματος διαχωρισμός και για παλιές εγγραφές: kind από mime/επέκταση. */
+/* Εκκαθάριση παλιών εγγραφών: kind από mime/επέκταση· usernames-διαδρομές → τελευταίο τμήμα. */
 for (const i of store.data.items) {
   if (i.kind === 'link' || !i.filePath) continue;
   const k = classify(i.mime, i.title);
   if (k !== i.kind) { i.kind = k; i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
 }
+for (const c of store.data.creators) {
+  if (c.username.includes('/')) {
+    const clean = c.username.split('/').filter(Boolean).pop() || c.username;
+    c.username = clean; c.updatedAt = new Date().toISOString();
+    await store.upsert('creators', c);
+  }
+}
 
 let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', undoSnap = null, undoTimer = null;
-const openCab = { add: true, media: false, cats: false };
+const openCab = { add: false, media: false, cats: false, prefs: true };
 const cursors = new Map();
 let bag = [];
-let feedIO = null, pauseIO = null, mo = null;
+let feedIO = null, activeIO = null, mo = null;
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const P = () => window.Capacitor?.Plugins;
@@ -31,19 +41,26 @@ const conv = p => window.Capacitor?.convertFileSrc ? window.Capacitor.convertFil
 const creator = id => store.data.creators.find(c => c.id === id) || null;
 const catName = id => (store.data.categories.find(c => c.id === id) || {}).name || null;
 const isMedia = i => i.kind === 'video' || i.kind === 'image';
+function cleanTitle(i) {
+  let t = String(i.title || '');
+  if (/^[0-9a-f]{64}\./i.test(t)) t = '';
+  t = t.replace(/\.[a-z0-9]{2,4}$/i, '');
+  return t || (i.kind === 'image' ? 'Εικόνα' : 'Βίντεο');
+}
 const ICON_MENU = '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
 const ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>';
 const ICON_FILM = '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>';
 const ICON_IMG = '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 3 3 4-4 4 4"/></svg>';
 const ICON_STAR = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z"/></svg>';
 const ICON_FS = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const ICON_SHARE = '<svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/></svg>';
+const ICON_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
 
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function matches(c) {
   if (catFilter && c.categoryId !== catFilter) return false;
   if (!query) return true;
-  const q = query.toLowerCase();
-  return (c.username + ' ' + (c.displayName || '')).toLowerCase().includes(q);
+  return c.username.toLowerCase().includes(query.toLowerCase());
 }
 function feedCreators() {
   return currentId ? [creator(currentId)].filter(Boolean) : store.live('creators').filter(matches);
@@ -55,6 +72,14 @@ function itemsOf(c) {
 function nextFeed() {
   const src = feedCreators().filter(c => itemsOf(c).length);
   if (!src.length) return null;
+  if (currentId) {
+    const list = itemsOf(src[0]);
+    const key = currentId + ':' + feedKind;
+    let cur = cursors.get(key) || 0;
+    if (cur >= list.length) cur = 0;
+    cursors.set(key, cur + 1);
+    return list[cur];
+  }
   bag = bag.filter(id => src.some(c => c.id === id));
   if (!bag.length) bag = shuffle(src.map(c => c.id));
   const id = bag.shift();
@@ -69,8 +94,8 @@ function resetFeed() { bag = []; cursors.clear(); }
 function favCount() { return store.live('items').filter(i => i.starred && isMedia(i)).length; }
 
 function render() {
-  [feedIO, pauseIO, mo].forEach(o => o && o.disconnect());
-  feedIO = pauseIO = mo = null;
+  [feedIO, activeIO, mo].forEach(o => o && o.disconnect());
+  feedIO = activeIO = mo = null;
   const cur = creator(currentId);
   const cats = store.live('categories');
   const sugg = store.live('creators').filter(matches).slice(0, 8);
@@ -84,24 +109,27 @@ function render() {
           : '<div class="muted">Κανένας δημιουργός ταιριάζει.</div>') + '</div></div>'
       : '<div class="brand">Intranet</div>') +
     '<button class="icon-btn" id="searchbtn" aria-label="Αναζήτηση">' + ICON_SEARCH + '</button>' +
-    '<button class="icon-btn' + (feedKind === 'video' ? ' on' : '') + '" id="modevideo" aria-label="Προβολή βίντεο">' + ICON_FILM + '</button>' +
-    '<button class="icon-btn' + (feedKind === 'image' ? ' on' : '') + '" id="modeimage" aria-label="Προβολή εικόνων">' + ICON_IMG + '</button>' +
+    '<button class="icon-btn' + (feedKind === 'video' ? ' on' : '') + '" id="modevideo" aria-label="Βίντεο">' + ICON_FILM + '</button>' +
+    '<button class="icon-btn' + (feedKind === 'image' ? ' on' : '') + '" id="modeimage" aria-label="Εικόνες">' + ICON_IMG + '</button>' +
     '<button class="icon-btn fav' + (feedKind === 'fav' ? ' on' : '') + '" id="modefav" aria-label="Αγαπημένα">' + ICON_STAR + (favCount() ? '<span class="badge" id="favbadge">' + favCount() + '</span>' : '') + '</button>' +
-    '</div>' +
-    '<div class="subbar">' +
+    '</div></div>' +
+    '<div class="filterrow">' +
     '<button class="chip" id="catbtn">' + (catFilter ? esc(catName(catFilter) || 'Κατηγορία') : 'Κατηγορία') + '</button>' +
-    (cur ? '<span class="who">' + esc(cur.username) + '</span>' +
+    (cur ? '<span class="who">' + esc(cur.username) + '</span><span class="sp">' +
       '<button class="btn small" id="assigncat">' + (catName(cur.categoryId) ? esc(catName(cur.categoryId)) : '+ κατηγορία') + '</button>' +
       '<button class="btn small" id="movecreator">Μεταφορά</button>' +
       '<button class="btn small danger" id="delcreator">Διαγραφή</button>' +
-      '<button class="btn small" id="allbtn">Όλοι</button>'
+      '<button class="btn small" id="allbtn">Όλοι</button></span>'
       : '<span class="muted" style="margin-left:auto">Όλοι οι δημιουργοί</span>') +
-    '</div></div>' +
+    '</div>' +
 
     '<main><div class="hub" id="hub">' + hubView() + '</div></main>' +
 
     (drawerOpen ? '<div class="scrim" id="scrim"></div>' : '') +
     '<div class="drawer' + (drawerOpen ? ' open' : '') + '" id="drawer">' +
+    cabinet('prefs', 'Ρυθμίσεις',
+      '<label class="check"><input type="checkbox" id="autoplay"' + (prefs.autoplay ? ' checked' : '') + '> Αυτόματη αναπαραγωγή βίντεο κατά την προβολή</label>' +
+      '<p class="muted">Όταν είναι κλειστό, τα βίντεο ξεκινούν μόνο με πάτημα.</p>') +
     cabinet('add', 'Προσθήκη δημιουργού',
       '<input type="text" id="newc" placeholder="username">' +
       '<div class="row"><button class="btn" id="addc">Δημιουργία φακέλου</button></div>' +
@@ -126,7 +154,8 @@ function render() {
   wire();
   mountHub();
   const head = document.querySelector('.head');
-  if (head) document.documentElement.style.setProperty('--head', head.offsetHeight + 'px');
+  const fr = document.querySelector('.filterrow');
+  if (head && fr) document.documentElement.style.setProperty('--chrome', (head.offsetHeight + fr.offsetHeight) + 'px');
   if (undoSnap) {
     clearTimeout(undoTimer);
     undoTimer = setTimeout(() => { undoSnap = null; const b = document.getElementById('undoBar'); if (b) b.remove(); }, 5000);
@@ -151,18 +180,24 @@ function hubView() {
   return '<div class="feed" id="feed"></div>';
 }
 
+function linkBar(i) {
+  if (i.url) return '<button class="linkbtn" data-share="' + i.id + '">' + ICON_SHARE + 'Share</button>';
+  return '<button class="linkbtn add" data-addlink="' + i.id + '">' + ICON_PLUS + 'Σύνδεσμος</button>';
+}
+
 function slotHTML(i) {
   const c = creator(i.creatorId);
   const who = c ? c.username : '—';
   const star = '<button class="star' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>';
-  const meta = '<div class="meta"><strong>' + esc(who) + '</strong><span>' + esc(i.title) + '</span></div>';
+  const meta = '<div class="meta"><span class="t"><strong>' + esc(who) + '</strong> · ' + esc(cleanTitle(i)) + '</span>' + linkBar(i) + '</div>';
   if (i.kind === 'image') {
-    if (feedKind === 'image') return '<section class="hslot">' + star + '<img loading="lazy" src="' + esc(conv(i.filePath)) + '" alt="">' + meta + '</section>';
-    return '<section class="slot">' + star + '<img class="full" loading="lazy" src="' + esc(conv(i.filePath)) + '" alt="">' + meta + '</section>';
+    const cls = feedKind === 'image' ? 'hslot' : 'slot';
+    return '<section class="' + cls + '"><div class="frame">' + star +
+      '<img loading="lazy" src="' + esc(conv(i.filePath)) + '" alt="">' + meta + '</div></section>';
   }
-  return '<section class="slot">' + star +
+  return '<section class="slot"><div class="frame">' + star +
     '<video controls playsinline preload="metadata" src="' + esc(conv(i.filePath)) + '"></video>' +
-    '<button class="fs" data-fs="' + i.id + '" aria-label="Πλήρης οθόνη">' + ICON_FS + '</button>' + meta + '</section>';
+    '<button class="fs" data-fs="' + i.id + '" aria-label="Πλήρης οθόνη">' + ICON_FS + '</button>' + meta + '</div></section>';
 }
 
 function mountHub() {
@@ -182,13 +217,15 @@ function mountHub() {
   feedIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { append(batch); feed.appendChild(sent); } }, { root: feed, rootMargin: '700px' });
   feedIO.observe(sent);
   if (feedKind !== 'image') {
-    pauseIO = new IntersectionObserver(es => es.forEach(e => {
+    activeIO = new IntersectionObserver(es => es.forEach(e => {
       const v = e.target.querySelector('video');
-      if (v && !e.isIntersecting) v.pause();
-    }), { root: feed, threshold: 0.2 });
-    mo = new MutationObserver(() => feed.querySelectorAll('.slot:not([data-io])').forEach(s => { s.dataset.io = '1'; pauseIO.observe(s); }));
+      if (!v) return;
+      if (e.isIntersecting && e.intersectionRatio >= 0.6) { if (prefs.autoplay) v.play().catch(() => {}); }
+      else v.pause();
+    }), { root: feed, threshold: [0, 0.6] });
+    mo = new MutationObserver(() => feed.querySelectorAll('.slot:not([data-io])').forEach(s => { s.dataset.io = '1'; activeIO.observe(s); }));
     mo.observe(feed, { childList: true });
-    feed.querySelectorAll('.slot').forEach(s => { s.dataset.io = '1'; pauseIO.observe(s); });
+    feed.querySelectorAll('.slot').forEach(s => { s.dataset.io = '1'; activeIO.observe(s); });
   }
   const prev = document.getElementById('hprev'), next = document.getElementById('hnext');
   if (prev) prev.onclick = () => feed.scrollBy({ left: -feed.clientWidth, behavior: 'smooth' });
@@ -206,8 +243,8 @@ function bindSlots() {
       i.updatedAt = new Date().toISOString();
       await store.upsert('items', i);
       b.classList.toggle('on', i.starred);
-      const badge = document.getElementById('favbadge');
       const n = favCount();
+      const badge = document.getElementById('favbadge');
       if (badge) badge.textContent = n;
       else if (n) { const mb = document.getElementById('modefav'); if (mb) mb.insertAdjacentHTML('beforeend', '<span class="badge" id="favbadge">' + n + '</span>'); }
       if (feedKind === 'fav' && !i.starred) b.closest('.slot, .hslot').remove();
@@ -217,10 +254,46 @@ function bindSlots() {
     b.dataset.bound = '1';
     b.onclick = e => {
       e.stopPropagation();
-      const slot = b.closest('.slot');
-      const v = slot && slot.querySelector('video');
+      const v = b.closest('.frame').querySelector('video');
       if (v && v.requestFullscreen) v.requestFullscreen().catch(() => { viewer = b.dataset.fs; render(); });
       else { viewer = b.dataset.fs; render(); }
+    };
+  });
+  document.querySelectorAll('[data-share]:not([data-bound])').forEach(b => {
+    b.dataset.bound = '1';
+    b.onclick = async e => {
+      e.stopPropagation();
+      const i = store.data.items.find(x => x.id === b.dataset.share);
+      if (!i || !i.url) return;
+      const pl = P();
+      try {
+        if (pl?.Share) await pl.Share.share({ title: cleanTitle(i), url: i.url, dialogTitle: 'Share συνδέσμου' });
+        else if (navigator.share) await navigator.share({ title: cleanTitle(i), url: i.url });
+        else { await navigator.clipboard.writeText(i.url); alert('Ο σύνδεσμος αντιγράφηκε.'); }
+      } catch {}
+    };
+  });
+  document.querySelectorAll('[data-addlink]:not([data-bound])').forEach(b => {
+    b.dataset.bound = '1';
+    b.onclick = async e => {
+      e.stopPropagation();
+      const i = store.data.items.find(x => x.id === b.dataset.addlink);
+      if (!i) return;
+      const v = await ask('<h2>Σύνδεσμος για «' + esc(cleanTitle(i)) + '»</h2>' +
+        '<input type="text" id="lu" placeholder="https://…">' +
+        '<p class="muted">Καθαρίζεται αυτόματα από tracking. Αποθηκεύεται και ως metadata ανά SHA-256.</p>' +
+        '<div class="row"><button class="btn" data-v="ok">Αποθήκευση</button><button class="btn" data-v="">Άκυρο</button></div>');
+      if (v !== 'ok') return;
+      const lu = document.getElementById('lu');
+      const raw = lu ? lu.value.trim() : '';
+      if (!raw) return;
+      try {
+        const r = canonicalize(raw);
+        await store.setLink(i.sha256, r.url, r.raw);
+        i.url = r.url; i.rawUrl = r.raw; i.updatedAt = new Date().toISOString();
+        await store.upsert('items', i);
+        resetFeed(); render();
+      } catch (err) { alert(err.message); }
     };
   });
 }
@@ -266,6 +339,7 @@ function wire() {
   on('undo', 'onclick', async () => { clearTimeout(undoTimer); const id = undoSnap; undoSnap = null; await store.restoreSnapshot(id); resetFeed(); render(); });
   on('delcreator', 'onclick', deleteCreator);
   on('movecreator', 'onclick', moveCreator);
+  on('autoplay', 'onchange', e => { prefs = savePrefs({ autoplay: e.target.checked }); });
   document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = e => {
@@ -330,7 +404,7 @@ async function deleteCreator() {
   if (!c) return;
   const items = store.live('items').filter(i => i.creatorId === c.id);
   const v = await ask('<h2>Διαγραφή «' + esc(c.username) + '»</h2>' +
-    '<p class="muted">Ο δημιουργός και τα ' + items.length + ' αρχεία του διαγράφονται. Η ενέργεια αναιρείται εντός 5 δευτερολέπτων.</p>' +
+    '<p class="muted">Ο δημιουργός και τα ' + items.length + ' αρχεία του διαγράφονται. Οι σύνδεσμοι μένουν στο μητρώο ανά SHA-256. Αναίρεση εντός 5″.</p>' +
     '<div class="row"><button class="btn danger" data-v="yes">Διαγραφή</button><button class="btn" data-v="">Άκυρο</button></div>');
   if (v !== 'yes') return;
   const snap = await store.snapshot('delete-creator');
@@ -375,7 +449,7 @@ async function startImport(folder) {
     let files, folderName = '';
     if (folder) {
       const t = await Imp.pickFolder();
-      folderName = (t.name || '').split(':').pop();
+      folderName = (t.name || '').split(':').pop().split('/').filter(Boolean).pop() || '';
       files = (await Imp.listFolder({ treeUri: t.treeUri })).files;
     } else files = (await Imp.pickVideos()).files;
     if (!files.length) { say('Κενή επιλογή.'); return; }
@@ -399,17 +473,19 @@ async function startImport(folder) {
       const dup = findDuplicate(store.data.items, s);
       let action = 'commit';
       if (dup.type === 'exact') {
-        action = await ask('<h2>Διπλότυπο: ' + esc(s.name) + '</h2><p class="muted">Ίδιο SHA-256 με «' + esc(dup.match.title) + '».</p>' +
+        action = await ask('<h2>Διπλότυπο: ' + esc(s.name) + '</h2><p class="muted">Ίδιο SHA-256 με «' + esc(cleanTitle(dup.match)) + '».</p>' +
           '<div class="row"><button class="btn warn" data-v="replace">Αντικατάσταση</button><button class="btn" data-v="keep">Διατήρηση παλιού</button></div>');
       }
       if (action === 'replace') { await Imp.deleteLibraryFile({ path: dup.match.filePath }); await store.delete('items', dup.match.id); replaced++; }
       if (action === 'keep') { await Imp.deleteLibraryFile({ path: s.path }); skipped++; }
       else {
         const placed = await Imp.placeForCreator({ path: s.path, username: name });
+        const reg = store.getLink(s.sha256);
         await store.upsert('items', createItem({
           kind: classify(s.mime, s.name),
           title: s.name, filePath: placed.path, mime: s.mime, sizeBytes: s.size,
-          durationMs: s.duration, sha256: s.sha256, creatorId: c.id, status: 'imported'
+          durationMs: s.duration, sha256: s.sha256, creatorId: c.id, status: 'imported',
+          url: reg ? reg.url : '', rawUrl: reg ? reg.rawUrl : ''
         }));
         committed++;
       }
