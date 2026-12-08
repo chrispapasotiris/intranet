@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/model.test.mjs tests/store.test.mjs tests/dedupe.test.mjs tests/classify.test.mjs tests/urls.test.mjs tests/prefs.test.mjs tests/links.test.mjs tests/search.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/store.test.mjs tests/dedupe.test.mjs tests/classify.test.mjs tests/urls.test.mjs tests/prefs.test.mjs tests/links.test.mjs tests/search.test.mjs tests/queue.test.mjs",
     "sync": "cap sync android",
     "apk": "cap sync android && cd android && ./gradlew assembleDebug",
     "phone": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk"

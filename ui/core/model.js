@@ -70,6 +70,8 @@ export function createItem(input = {}) {
     watchLater: input.watchLater === true,
     tags: Array.isArray(input.tags) ? input.tags.slice(0, 12) : [],
     notes: optString(input.notes, 2000),
+    thumbPath: optString(input.thumbPath, 512),
+    seenAt: typeof input.seenAt === 'string' ? input.seenAt : '',
     createdAt: input.createdAt || now,
     updatedAt: now
   });

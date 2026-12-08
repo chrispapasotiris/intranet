@@ -175,6 +175,22 @@ public class ImporterPlugin extends Plugin {
           if (!fin.exists()) {
             if (!part.renameTo(fin)) { part.delete(); throw new Exception("Αποτυχία μετονομασίας: " + name); }
           } else part.delete();
+          String poster = "";
+          if (mime.startsWith("video")) {
+            try {
+              MediaMetadataRetriever pr = new MediaMetadataRetriever();
+              pr.setDataSource(getContext(), u);
+              android.graphics.Bitmap bm = pr.getFrameAtTime(1000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+              pr.release();
+              if (bm != null) {
+                File pf = new File(fin.getAbsolutePath() + ".jpg");
+                FileOutputStream po = new FileOutputStream(pf);
+                bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, po);
+                po.close();
+                poster = pf.getAbsolutePath();
+              }
+            } catch (Exception ignored) {}
+          }
           long dur = 0;
           if (mime.startsWith("video")) {
             try {
@@ -189,6 +205,7 @@ public class ImporterPlugin extends Plugin {
           o.put("uri", u.toString()); o.put("name", name); o.put("size", size);
           o.put("duration", dur); o.put("sha256", sha); o.put("mime", mime);
           o.put("path", fin.getAbsolutePath());
+          o.put("poster", poster);
           done.put(o);
           JSObject p = new JSObject();
           p.put("index", idx); p.put("total", total); p.put("name", name);
@@ -236,7 +253,9 @@ public class ImporterPlugin extends Plugin {
                    || f.getPath().startsWith(old.getPath() + File.separator);
       if (!okDir) { call.reject("Εκτός φακέλου βιβλιοθήκης."); return; }
       JSObject o = new JSObject();
-      o.put("deleted", f.delete());
+      boolean del = f.delete();
+      new File(f.getPath() + ".jpg").delete();
+      o.put("deleted", del);
       call.resolve(o);
     } catch (Exception e) { call.reject(e.getMessage()); }
   }
@@ -265,14 +284,47 @@ public class ImporterPlugin extends Plugin {
       dir.mkdirs();
       File dest = new File(dir, src.getName());
       if (!src.equals(dest) && !src.renameTo(dest)) { call.reject("Αποτυχία μετακίνησης στον φάκελο δημιουργού."); return; }
+      File ps = new File(src.getPath() + ".jpg");
+      String poster = "";
+      if (ps.exists()) {
+        File pd = new File(dest.getPath() + ".jpg");
+        if (ps.renameTo(pd)) poster = pd.getAbsolutePath();
+      }
       JSObject o = new JSObject();
       o.put("path", dest.getAbsolutePath());
+      o.put("poster", poster);
       call.resolve(o);
     } catch (Exception e) { call.reject(e.getMessage()); }
   }
 
   private static String sanitize(String s) {
     return s == null ? "" : s.trim().replaceAll("[^A-Za-z0-9._-]", "_");
+  }
+
+  @PluginMethod
+  public void makePoster(PluginCall call) {
+    try {
+      File base = getContext().getExternalFilesDir(null);
+      File dir = new File(base, "media").getCanonicalFile();
+      File old = new File(base, "videos").getCanonicalFile();
+      File f = new File(call.getString("path")).getCanonicalFile();
+      if (!f.getPath().startsWith(dir.getPath() + File.separator) &&
+          !f.getPath().startsWith(old.getPath() + File.separator)) { call.reject("Εκτός βιβλιοθήκης."); return; }
+      File pf = new File(f.getPath() + ".jpg");
+      if (!pf.exists()) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        r.setDataSource(getContext(), android.net.Uri.fromFile(f));
+        android.graphics.Bitmap bm = r.getFrameAtTime(1000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+        r.release();
+        if (bm == null) { call.reject("Δεν υπάρχει καρέ."); return; }
+        FileOutputStream po = new FileOutputStream(pf);
+        bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, po);
+        po.close();
+      }
+      JSObject o = new JSObject();
+      o.put("poster", pf.getAbsolutePath());
+      call.resolve(o);
+    } catch (Exception e) { call.reject(e.getMessage()); }
   }
 
   private static String hex(byte[] b) {

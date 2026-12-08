@@ -236,3 +236,9 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
 textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; width: 100%; resize: vertical; }
 textarea:focus { outline: 2px solid var(--accent); }
 .vbar .icon-btn { flex: 0 0 auto; }
+.endcard { display: grid; place-items: center; background: var(--bg); text-align: center; padding: 24px; }
+.endcard h2 { color: var(--accent-hi); margin: 0 0 8px; }
+.endcard .row { justify-content: center; }
+.seenbadge { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.62); color: var(--ok, #6fa287); font-size: .68rem; border-radius: 6px; padding: 2px 6px; }
+.gmedia .seenbadge { top: auto; bottom: 34px; left: 6px; }
+input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; width: 90px; }

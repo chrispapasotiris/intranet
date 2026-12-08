@@ -8,6 +8,7 @@ import { classify } from './core/classify.js';
 import { canonicalize } from './core/urls.js';
 import { loadPrefs, savePrefs } from './core/prefs.js';
 import { itemMatches, parseTags } from './core/search.js';
+import { makeQueue } from './core/queue.js';
 
 const app = document.getElementById('app');
 const adapter = ('indexedDB' in globalThis) ? idbAdapter() : memoryAdapter();
@@ -32,6 +33,8 @@ for (const i of store.data.items) {
   if (typeof i.notes !== 'string') { i.notes = ''; ch = true; }
   if (typeof i.positionMs !== 'number') { i.positionMs = 0; ch = true; }
   if (typeof i.watchLater !== 'boolean') { i.watchLater = false; ch = true; }
+  if (typeof i.thumbPath !== 'string') { i.thumbPath = ''; ch = true; }
+  if (typeof i.seenAt !== 'string') { i.seenAt = ''; ch = true; }
   if (ch) { i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
 }
 for (const c of store.data.creators) {
@@ -45,6 +48,7 @@ for (const c of store.data.creators) {
 let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
+let queue = [], queuePos = 0, hubOnlyUnseen = true;
 const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false };
 const cursors = new Map();
 let bag = [];
@@ -91,30 +95,25 @@ function feedCreators() {
 }
 function itemsOf(c) {
   return store.live('items').filter(i => i.creatorId === c.id && i.filePath &&
-    (feedKind === 'fav' ? (i.starred && isMedia(i)) : feedKind === 'later' ? (i.watchLater && isMedia(i)) : i.kind === feedKind));
+    (feedKind === 'fav' ? (i.starred && isMedia(i)) : feedKind === 'later' ? (i.watchLater && isMedia(i)) : i.kind === feedKind) &&
+    (!(!currentId && hubOnlyUnseen) || !i.seenAt));
 }
 function nextFeed() {
+  if (!currentId) return queuePos < queue.length ? queue[queuePos++] : null;
   const src = feedCreators().filter(c => itemsOf(c).length);
   if (!src.length) return null;
-  if (currentId) {
-    const list = itemsOf(src[0]);
-    const key = currentId + ':' + feedKind;
-    let cur = cursors.get(key) || 0;
-    if (cur >= list.length) cur = 0;
-    cursors.set(key, cur + 1);
-    return list[cur];
-  }
-  bag = bag.filter(id => src.some(c => c.id === id));
-  if (!bag.length) bag = shuffle(src.map(c => c.id));
-  const id = bag.shift();
-  const list = itemsOf(src.find(c => c.id === id));
-  const key = id + ':' + feedKind;
+  const list = itemsOf(src[0]);
+  const key = currentId + ':' + feedKind;
   let cur = cursors.get(key) || 0;
   if (cur >= list.length) cur = 0;
   cursors.set(key, cur + 1);
   return list[cur];
 }
-function resetFeed() { bag = []; cursors.clear(); }
+function resetFeed() {
+  bag = []; cursors.clear();
+  queue = currentId ? [] : makeQueue(feedCreators().map(c => itemsOf(c)), { limit: prefs.dailyLimit || 0 });
+  queuePos = 0;
+}
 function favCount() { return store.live('items').filter(i => i.starred && isMedia(i)).length; }
 function closeSearch() { if (searchOpen) { searchOpen = false; render(); } }
 function goHub() { currentId = null; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); }
@@ -147,6 +146,7 @@ function render() {
     '</div></div>' +
     '<div class="filterrow">' +
     '<button class="chip" id="catbtn">' + (catFilter ? esc(catName(catFilter) || 'Κατηγορία') : 'Κατηγορία') + '</button>' +
+    (!cur ? '<button class="chip" id="seentgl">' + (hubOnlyUnseen ? 'Αθέατα' : 'Όλα') + '</button>' : '') +
     (cur && cur.categoryId ? '<button class="chip amber" id="uncat" title="Αφαίρεση από κατηγορία">× ' + esc(catName(cur.categoryId)) + '</button>' : '') +
     (cur ? '<span class="who">' + esc(cur.username) + '</span><span class="sp">' +
       '<button class="btn small" id="assigncat">' + (catName(cur.categoryId) ? esc(catName(cur.categoryId)) : '+ κατηγορία') + '</button>' +
@@ -161,7 +161,8 @@ function render() {
     (drawerOpen ? '<div class="scrim" id="scrim"></div>' : '') +
     '<div class="drawer' + (drawerOpen ? ' open' : '') + '" id="drawer">' +
     cabinet('prefs', 'Ρυθμίσεις',
-      '<label class="check"><input type="checkbox" id="autoplay"' + (prefs.autoplay ? ' checked' : '') + '> Αυτόματη αναπαραγωγή βίντεο</label>') +
+      '<label class="check"><input type="checkbox" id="autoplay"' + (prefs.autoplay ? ' checked' : '') + '> Αυτόματη αναπαραγωγή βίντεο</label>' +
+      '<div class="row"><span class="muted">Ημερήσιο όριο προβολών (0 = χωρίς)</span><input type="number" id="dlim" min="0" value="' + (prefs.dailyLimit || 0) + '"></div>') +
     cabinet('add', 'Προσθήκη δημιουργού',
       '<input type="text" id="newc" placeholder="username">' +
       '<div class="row"><button class="btn" id="addc">Δημιουργία φακέλου</button></div>') +
@@ -245,11 +246,17 @@ function mountHub() {
   if (!feed) return;
   feed.addEventListener('scroll', () => { if (searchOpen) closeSearch(); }, { passive: true });
   const batch = feedKind === 'image' ? 5 : 3;
+  const endCard = () => '<section class="' + (feedKind === 'image' ? 'hslot' : 'slot') + ' endcard"><div><h2>Τέλος ουράς</h2>' +
+    '<p class="muted">' + (prefs.dailyLimit ? 'Έφτασες το ημερήσιο όριο προβολών.' : 'Τα είδες όλα για αυτή την ουρά.') + ' Η ροή δεν είναι ατέρμονη.</p>' +
+    '<div class="row"><button class="btn" id="qrestart">Νέα ουρά (αθέατα)</button><button class="btn" id="qall">Δείξε και τα προβεβλημένα</button></div></div></section>';
   const append = n => {
     let html = '';
     for (let k = 0; k < n; k++) { const i = nextFeed(); if (!i) break; html += slotHTML(i); }
-    feed.insertAdjacentHTML('beforeend', html);
+    if (html) feed.insertAdjacentHTML('beforeend', html);
     bindSlots();
+    if (!html || queuePos >= queue.length) {
+      if (!currentId) { feed.insertAdjacentHTML('beforeend', endCard()); if (feedIO) { feedIO.disconnect(); feedIO = null; } }
+    }
   };
   append(batch);
   const sent = document.createElement('div');
@@ -267,6 +274,16 @@ function mountHub() {
     mo = new MutationObserver(() => feed.querySelectorAll('.slot:not([data-io])').forEach(s => { s.dataset.io = '1'; activeIO.observe(s); }));
     mo.observe(feed, { childList: true });
     feed.querySelectorAll('.slot').forEach(s => { s.dataset.io = '1'; activeIO.observe(s); });
+  }
+  if (feedKind === 'image') {
+    const seenIO = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting || e.intersectionRatio < 0.6) return;
+      const b = e.target.querySelector('[data-star]');
+      if (!b) return;
+      const i = store.data.items.find(x => x.id === b.dataset.star);
+      if (i && !i.seenAt) { i.seenAt = new Date().toISOString(); store.upsert('items', i); }
+    }), { root: feed, threshold: [0.6] });
+    feed.querySelectorAll('.hslot').forEach(sl => seenIO.observe(sl));
   }
   const prev = document.getElementById('hprev'), next = document.getElementById('hnext');
   if (prev) prev.onclick = () => feed.scrollBy({ left: -feed.clientWidth, behavior: 'smooth' });
@@ -313,10 +330,12 @@ function bindSlots() {
       const r = await ask('<h2>Σημείωση & tags</h2>' +
         '<textarea id="nt" rows="4" placeholder="Τι κρατάς από αυτό…">' + esc(i.notes || '') + '</textarea>' +
         '<input type="text" id="tg" placeholder="tags, χωρισμένα με κόμμα" value="' + esc((i.tags || []).join(', ')) + '">' +
+        '<label class="check"><input type="checkbox" id="unseen"' + (i.seenAt ? '' : ' checked') + '> Σημείωση ως αθέατο</label>' +
         '<div class="row"><button class="btn" data-v="ok">Αποθήκευση</button><button class="btn" data-v="">Άκυρο</button></div>');
       if (r.v !== 'ok') return;
       i.notes = String(r.fields.nt || '').slice(0, 2000);
       i.tags = parseTags(r.fields.tg);
+      i.seenAt = r.fields.unseen ? '' : (i.seenAt || new Date().toISOString());
       i.updatedAt = new Date().toISOString();
       await store.upsert('items', i);
       render();
@@ -371,9 +390,12 @@ function bindSlots() {
 function tileHTML(i) {
   const media = i.kind === 'image'
     ? '<img class="th" data-src="' + esc(conv(i.filePath)) + '" alt="">'
-    : '<video class="th" muted playsinline preload="metadata" data-src="' + esc(conv(i.filePath)) + '#t=0.5"></video>' +
+    : (i.thumbPath
+      ? '<img class="th" data-src="' + esc(conv(i.thumbPath)) + '" alt="">'
+      : '<video class="th" muted playsinline preload="metadata" data-src="' + esc(conv(i.filePath)) + '#t=0.5"></video>') +
       '<span class="dur">' + fmtDur(i.durationMs) + '</span>' +
-      (i.positionMs > 1000 ? '<span class="resbadge">συνέχεια ' + fmtDur(i.positionMs) + '</span>' : '');
+      (i.positionMs > 1000 ? '<span class="resbadge">συνέχεια ' + fmtDur(i.positionMs) + '</span>' : '') +
+      (i.seenAt ? '<span class="seenbadge">✓</span>' : '');
   return '<figure class="gcell">' +
     '<div class="gmedia" data-view="' + i.id + '" role="button" tabindex="0">' + media +
     '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
@@ -439,7 +461,7 @@ function viewerView() {
   return '<div class="viewer" id="viewer"><button class="icon-btn x" id="vclose">✕</button>' +
     (i.kind === 'image'
       ? '<img src="' + esc(conv(i.filePath)) + '" alt="">'
-      : '<div class="vwrap"><video controls autoplay playsinline data-resume="' + i.id + '" src="' + esc(conv(i.filePath)) + '"></video>' +
+      : '<div class="vwrap"><video controls autoplay playsinline' + (i.thumbPath ? ' poster="' + esc(conv(i.thumbPath)) + '"' : '') + ' data-resume="' + i.id + '" src="' + esc(conv(i.filePath)) + '"></video>' +
         '<div class="gest" id="gest"></div><div class="gtoast" id="gtoast"></div></div>') +
     '<div class="vbar"><span class="t"><strong>' + esc(c ? c.username : '—') + '</strong> · ' + esc(cleanTitle(i)) +
     ((i.tags || []).length ? '<span class="tagrow">' + i.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</span>' : '') + '</span>' +
@@ -493,6 +515,10 @@ function bindResume() {
       const i = store.data.items.find(x => x.id === id);
       if (!i) return;
       const ms = v.ended ? 0 : Math.round(v.currentTime * 1000);
+      if ((v.ended || (v.duration && v.currentTime / v.duration >= 0.9)) && !i.seenAt) {
+        i.seenAt = new Date().toISOString();
+        store.upsert('items', i);
+      }
       if (Math.abs(ms - (i.positionMs || 0)) > 800) {
         i.positionMs = ms; i.updatedAt = new Date().toISOString();
         store.upsert('items', i);
@@ -513,6 +539,10 @@ function wire() {
   on('modeimage', 'onclick', () => { feedKind = 'image'; resetFeed(); render(); });
   on('modefav', 'onclick', () => { feedKind = 'fav'; resetFeed(); render(); });
   on('modelater', 'onclick', () => { feedKind = 'later'; resetFeed(); render(); });
+  on('seentgl', 'onclick', () => { hubOnlyUnseen = !hubOnlyUnseen; resetFeed(); render(); });
+  on('qrestart', 'onclick', () => { hubOnlyUnseen = true; resetFeed(); render(); });
+  on('qall', 'onclick', () => { hubOnlyUnseen = false; resetFeed(); render(); });
+  on('dlim', 'onchange', e => { prefs = savePrefs({ dailyLimit: Math.max(0, parseInt(e.target.value, 10) || 0) }); resetFeed(); render(); });
   on('catbtn', 'onclick', () => { catPanel = true; render(); });
   on('catclose', 'onclick', () => { catPanel = false; render(); });
   on('catmodal', 'onclick', e => { if (e.target.id === 'catmodal') { catPanel = false; render(); } });
@@ -538,7 +568,7 @@ function wire() {
   document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
   document.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { creatorTab = b.dataset.ctab; render(); });
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; creatorTab = 'video'; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
-  document.querySelectorAll('[data-openitem]').forEach(b => b.onclick = () => { viewer = b.dataset.openitem; searchOpen = false; query = ''; render(); });
+  document.querySelectorAll('[data-openitem]').forEach(b => b.onclick = () => { const it = store.data.items.find(x => x.id === b.dataset.openitem); if (it && it.kind === 'image' && !it.seenAt) { it.seenAt = new Date().toISOString(); store.upsert('items', it); } viewer = b.dataset.openitem; searchOpen = false; query = ''; render(); });
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = e => {
     if (e.target.dataset.assign !== undefined) return;
     catFilter = b.dataset.filter || null; resetFeed(); render();
@@ -639,7 +669,7 @@ function ask(html) {
     document.body.appendChild(d);
     d.querySelectorAll('button[data-v]').forEach(b => b.onclick = () => {
       const fields = {};
-      d.querySelectorAll('input[id],textarea[id]').forEach(inp => { fields[inp.id] = inp.value; });
+      d.querySelectorAll('input[id],textarea[id]').forEach(inp => { fields[inp.id] = inp.type === 'checkbox' ? inp.checked : inp.value; });
       const v = b.dataset.v;
       d.remove();
       resolve({ v, fields });
@@ -728,11 +758,12 @@ async function startImport(folder) {
       if (action === 'keep') { await Imp.deleteLibraryFile({ path: s.path }); skipped++; }
       else {
         const placed = await Imp.placeForCreator({ path: s.path, username: name });
+        const thumb = placed.poster || s.poster || '';
         const reg = store.getLink(s.sha256) || store.data.items.find(x => x.sha256 === s.sha256 && x.url) || null;
         await store.upsert('items', createItem({
           kind: classify(s.mime, s.name),
           title: s.name, filePath: placed.path, mime: s.mime, sizeBytes: s.size,
-          durationMs: s.duration, sha256: s.sha256, creatorId: c.id, status: 'imported',
+          durationMs: s.duration, sha256: s.sha256, creatorId: c.id, status: 'imported', thumbPath: thumb,
           url: reg ? reg.url : '', rawUrl: reg ? reg.rawUrl : ''
         }));
         committed++;
@@ -804,5 +835,22 @@ function importBackup() {
   };
   inp.click();
 }
+
+async function migratePosters() {
+  const Imp = P()?.Importer;
+  if (!Imp) return;
+  let changed = false;
+  for (const i of store.live('items').filter(x => x.kind === 'video' && x.filePath && !x.thumbPath)) {
+    try {
+      const r = await Imp.makePoster({ path: i.filePath });
+      i.thumbPath = r.poster || '';
+      i.updatedAt = new Date().toISOString();
+      await store.upsert('items', i);
+      changed = true;
+    } catch {}
+  }
+  if (changed && currentId) render();
+}
+setTimeout(migratePosters, 400);
 
 render();
