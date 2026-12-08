@@ -2,7 +2,7 @@ import { Store } from './core/store.js';
 import { memoryAdapter } from './core/memory-adapter.js';
 import { idbAdapter } from './storage-idb.js';
 import { sealBackup, openBackup } from './core/backup.js';
-import { createCreator, createCategory, createItem } from './core/model.js';
+import { createCreator, createCategory, createItem, createCollection } from './core/model.js';
 import { findDuplicate, fmtSize, fmtDur } from './core/dedupe.js';
 import { classify } from './core/classify.js';
 import { canonicalize } from './core/urls.js';
@@ -35,6 +35,7 @@ for (const i of store.data.items) {
   if (typeof i.watchLater !== 'boolean') { i.watchLater = false; ch = true; }
   if (typeof i.thumbPath !== 'string') { i.thumbPath = ''; ch = true; }
   if (typeof i.seenAt !== 'string') { i.seenAt = ''; ch = true; }
+  if (!Array.isArray(i.collectionIds)) { i.collectionIds = []; ch = true; }
   if (ch) { i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
 }
 for (const c of store.data.creators) {
@@ -48,8 +49,8 @@ for (const c of store.data.creators) {
 let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
-let queue = [], queuePos = 0, hubOnlyUnseen = true;
-const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false };
+let queue = [], queuePos = 0, hubOnlyUnseen = true, colId = null;
+const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false };
 const cursors = new Map();
 let bag = [];
 let feedIO = null, activeIO = null, mo = null, spaceIO = null;
@@ -59,6 +60,8 @@ const P = () => window.Capacitor?.Plugins;
 const conv = p => window.Capacitor?.convertFileSrc ? window.Capacitor.convertFileSrc(p) : p;
 const creator = id => store.data.creators.find(c => c.id === id) || null;
 const catName = id => (store.data.categories.find(c => c.id === id) || {}).name || null;
+const colName = id => (store.live('collections').find(c => c.id === id) || {}).name || null;
+const inCol = (i, id) => (i.collectionIds || []).includes(id);
 const isMedia = i => i.kind === 'video' || i.kind === 'image';
 function cleanTitle(i) {
   let t = String(i.title || '');
@@ -83,6 +86,7 @@ const ICON_SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path 
 const ICON_MOON = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
 const ICON_BOOKMARK = '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
 const ICON_NOTE = '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/></svg>';
+const ICON_COL = '<svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M4 7l2-3h5l2 3"/><path d="M9 12h6"/></svg>';
 
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function matches(c) {
@@ -91,19 +95,23 @@ function matches(c) {
   return c.username.toLowerCase().includes(query.trim().toLowerCase());
 }
 function feedCreators() {
+  if (colId) return store.live('creators').filter(c => store.live('items').some(i => i.creatorId === c.id && inCol(i, colId)));
   return currentId ? [creator(currentId)].filter(Boolean) : store.live('creators').filter(matches);
 }
 function itemsOf(c) {
   return store.live('items').filter(i => i.creatorId === c.id && i.filePath &&
-    (feedKind === 'fav' ? (i.starred && isMedia(i)) : feedKind === 'later' ? (i.watchLater && isMedia(i)) : i.kind === feedKind) &&
-    (!(!currentId && hubOnlyUnseen) || !i.seenAt));
+    (colId ? inCol(i, colId)
+      : feedKind === 'fav' ? (i.starred && isMedia(i))
+      : feedKind === 'later' ? (i.watchLater && isMedia(i))
+      : i.kind === feedKind) &&
+    (!(!currentId && !colId && hubOnlyUnseen) || !i.seenAt));
 }
 function nextFeed() {
-  if (!currentId) return queuePos < queue.length ? queue[queuePos++] : null;
+  if (!currentId && !colId) return queuePos < queue.length ? queue[queuePos++] : null;
   const src = feedCreators().filter(c => itemsOf(c).length);
   if (!src.length) return null;
   const list = itemsOf(src[0]);
-  const key = currentId + ':' + feedKind;
+  const key = (currentId || colId) + ':' + feedKind;
   let cur = cursors.get(key) || 0;
   if (cur >= list.length) cur = 0;
   cursors.set(key, cur + 1);
@@ -111,12 +119,12 @@ function nextFeed() {
 }
 function resetFeed() {
   bag = []; cursors.clear();
-  queue = currentId ? [] : makeQueue(feedCreators().map(c => itemsOf(c)), { limit: prefs.dailyLimit || 0 });
+  queue = (currentId || colId) ? [] : makeQueue(feedCreators().map(c => itemsOf(c)), { limit: prefs.dailyLimit || 0 });
   queuePos = 0;
 }
 function favCount() { return store.live('items').filter(i => i.starred && isMedia(i)).length; }
 function closeSearch() { if (searchOpen) { searchOpen = false; render(); } }
-function goHub() { currentId = null; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); }
+function goHub() { currentId = null; colId = null; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); }
 
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
@@ -127,7 +135,7 @@ function render() {
   const itemSugg = query.trim() ? store.live('items').filter(i => isMedia(i) && itemMatches(i, query)).slice(0, 6) : [];
   app.innerHTML =
     '<div class="head"><div class="topbar">' +
-    (cur ? '<button class="icon-btn" id="homebtn" aria-label="Κεντρική ροή">' + ICON_BACK + '</button>' : '') +
+    ((cur || colId) ? '<button class="icon-btn" id="homebtn" aria-label="Κεντρική ροή">' + ICON_BACK + '</button>' : '') +
     '<button class="icon-btn" id="menu" aria-label="Μενού">' + ICON_MENU + '</button>' +
     (searchOpen
       ? '<div class="searchwrap"><input id="q" type="text" placeholder="Όνομα δημιουργού…" value="' + esc(query) + '" autocomplete="off">' +
@@ -146,17 +154,21 @@ function render() {
     '</div></div>' +
     '<div class="filterrow">' +
     '<button class="chip" id="catbtn">' + (catFilter ? esc(catName(catFilter) || 'Κατηγορία') : 'Κατηγορία') + '</button>' +
-    (!cur ? '<button class="chip" id="seentgl">' + (hubOnlyUnseen ? 'Αθέατα' : 'Όλα') + '</button>' : '') +
+    ((!cur && !colId) ? '<button class="chip" id="seentgl">' + (hubOnlyUnseen ? 'Αθέατα' : 'Όλα') + '</button>' : '') +
     (cur && cur.categoryId ? '<button class="chip amber" id="uncat" title="Αφαίρεση από κατηγορία">× ' + esc(catName(cur.categoryId)) + '</button>' : '') +
     (cur ? '<span class="who">' + esc(cur.username) + '</span><span class="sp">' +
       '<button class="btn small" id="assigncat">' + (catName(cur.categoryId) ? esc(catName(cur.categoryId)) : '+ κατηγορία') + '</button>' +
       '<button class="btn small" id="movecreator">Μεταφορά</button>' +
       '<button class="btn small danger" id="delcreator">Διαγραφή</button>' +
       '<button class="btn small" id="allbtn">Όλοι</button></span>'
+      : colId ? '<span class="who">' + esc(colName(colId) || 'Συλλογή') + '</span><span class="sp">' +
+        '<button class="btn small" id="colrename">Μετονομασία</button>' +
+        '<button class="btn small danger" id="coldel">Διαγραφή</button>' +
+        '<button class="btn small" id="allbtn">Όλοι</button></span>'
       : '<span class="muted" style="margin-left:auto">Όλοι οι δημιουργοί</span>') +
     '</div>' +
 
-    (cur ? creatorSpace(cur) : '<main><div class="hub" id="hub">' + hubView() + '</div></main>') +
+    (cur ? creatorSpace(cur) : colId ? collectionView() : '<main><div class="hub" id="hub">' + hubView() + '</div></main>') +
 
     (drawerOpen ? '<div class="scrim" id="scrim"></div>' : '') +
     '<div class="drawer' + (drawerOpen ? ' open' : '') + '" id="drawer">' +
@@ -171,6 +183,10 @@ function render() {
       '<label class="check"><input type="checkbox" id="move"' + (moveEnabled ? ' checked' : '') + '> Μεταφορά — διαγραφή πηγής μετά την εισαγωγή</label>' +
       '<div class="bar" id="bar" hidden><span id="fill"></span></div><p class="muted" id="prog"></p>' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
+    cabinet('cols', 'Συλλογές',
+      '<input type="text" id="newcolname" placeholder="όνομα συλλογής">' +
+      '<div class="row"><button class="btn" id="addcol">Δημιουργία</button></div>' +
+      '<div class="catlist">' + store.live('collections').map(c => '<button data-colopen="' + c.id + '">' + esc(c.name) + '<span class="muted">' + store.live('items').filter(i => inCol(i, c.id)).length + '</span></button>').join('') + '</div>') +
     cabinet('link', 'Καθαρισμός συνδέσμου',
       '<input type="text" id="linkin" placeholder="https://…">' +
       '<div class="row"><button class="btn" id="linkgo">Φιλτράρισμα</button></div>' +
@@ -190,7 +206,7 @@ function render() {
   bindSlots();
   bindResume();
   if (viewer) bindGestures();
-  if (currentId) mountSpace(); else mountHub();
+  if (currentId || colId) mountSpace(); else mountHub();
   const head = document.querySelector('.head');
   const fr = document.querySelector('.filterrow');
   if (head && fr) document.documentElement.style.setProperty('--chrome', (head.offsetHeight + fr.offsetHeight) + 'px');
@@ -228,7 +244,8 @@ function slotHTML(i) {
   const c = creator(i.creatorId);
   const who = c ? c.username : '—';
   const star = '<button class="star' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
-    '<button class="tlater' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>';
+    '<button class="tlater' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
+    '<button class="tcol" data-colpick="' + i.id + '" aria-label="Συλλογές">' + ICON_COL + '</button>';
   const meta = '<div class="meta"><span class="t"><strong>' + esc(who) + '</strong> · ' + esc(cleanTitle(i)) + '</span>' + linkBar(i) + '</div>';
   if (i.kind === 'image') {
     const cls = feedKind === 'image' ? 'hslot' : 'slot';
@@ -241,7 +258,7 @@ function slotHTML(i) {
 }
 
 function mountHub() {
-  if (currentId) return;
+  if (currentId || colId) return;
   const feed = document.getElementById('feed');
   if (!feed) return;
   feed.addEventListener('scroll', () => { if (searchOpen) closeSearch(); }, { passive: true });
@@ -255,7 +272,7 @@ function mountHub() {
     if (html) feed.insertAdjacentHTML('beforeend', html);
     bindSlots();
     if (!html || queuePos >= queue.length) {
-      if (!currentId) { feed.insertAdjacentHTML('beforeend', endCard()); if (feedIO) { feedIO.disconnect(); feedIO = null; } }
+      if (!currentId && !colId) { feed.insertAdjacentHTML('beforeend', endCard()); if (feedIO) { feedIO.disconnect(); feedIO = null; } }
     }
   };
   append(batch);
@@ -297,16 +314,61 @@ function bindSlots() {
       e.stopPropagation();
       const i = store.data.items.find(x => x.id === b.dataset.star);
       if (!i) return;
-      i.starred = !i.starred;
-      i.updatedAt = new Date().toISOString();
-      await store.upsert('items', i);
-      b.classList.toggle('on', i.starred);
+      if (i.starred) {
+        i.starred = false;
+        i.collectionIds = [];
+        i.updatedAt = new Date().toISOString();
+        await store.upsert('items', i);
+        b.classList.remove('on');
+      } else {
+        const r = await ask(saveSheetHTML(i));
+        if (r.v !== 'ok') return;
+        const picked = Object.keys(r.fields).filter(k => k.indexOf('col_') === 0 && r.fields[k]).map(k => k.slice(4));
+        const nm = String(r.fields.newcol || '').trim();
+        if (nm) {
+          let c = store.live('collections').find(x => x.name.toLowerCase() === nm.toLowerCase());
+          if (!c) c = await store.upsert('collections', createCollection({ name: nm }));
+          picked.push(c.id);
+        }
+        i.collectionIds = [...new Set(picked)];
+        i.starred = true;
+        i.updatedAt = new Date().toISOString();
+        await store.upsert('items', i);
+        b.classList.add('on');
+      }
       const n = favCount();
       const badge = document.getElementById('favbadge');
       if (badge) badge.textContent = n;
       else if (n) { const mb = document.getElementById('modefav'); if (mb) mb.insertAdjacentHTML('beforeend', '<span class="badge" id="favbadge">' + n + '</span>'); }
-      if (feedKind === 'fav' && !i.starred) b.closest('.slot, .hslot').remove();
+      if (feedKind === 'fav' && !i.starred) { const sl = b.closest('.slot, .hslot'); if (sl) sl.remove(); }
+      if (colId && !inCol(i, colId)) { const sl = b.closest('.gcell'); if (sl) sl.remove(); }
     };
+  });
+  document.querySelectorAll('[data-colpick]:not([data-bound])').forEach(b => {
+    b.dataset.bound = '1';
+    b.onclick = async e => {
+      e.stopPropagation();
+      const i = store.data.items.find(x => x.id === b.dataset.colpick);
+      if (!i) return;
+      const r = await ask(saveSheetHTML(i));
+      if (r.v !== 'ok') return;
+      const picked = Object.keys(r.fields).filter(k => k.indexOf('col_') === 0 && r.fields[k]).map(k => k.slice(4));
+      const nm = String(r.fields.newcol || '').trim();
+      if (nm) {
+        let c = store.live('collections').find(x => x.name.toLowerCase() === nm.toLowerCase());
+        if (!c) c = await store.upsert('collections', createCollection({ name: nm }));
+        picked.push(c.id);
+      }
+      i.collectionIds = [...new Set(picked)];
+      i.starred = i.collectionIds.length > 0;
+      i.updatedAt = new Date().toISOString();
+      await store.upsert('items', i);
+      render();
+    };
+  });
+  document.querySelectorAll('[data-colopen]').forEach(b => b.onclick = () => {
+    colId = b.dataset.colopen; currentId = null; creatorTab = 'video';
+    drawerOpen = false; searchOpen = false; query = ''; resetFeed(); render();
   });
   document.querySelectorAll('[data-later]:not([data-bound])').forEach(b => {
     b.dataset.bound = '1';
@@ -388,6 +450,7 @@ function bindSlots() {
 }
 
 function tileHTML(i) {
+  const colb = '<button class="tcol" data-colpick="' + i.id + '" aria-label="Συλλογές">' + ICON_COL + '</button>';
   const media = i.kind === 'image'
     ? '<img class="th" data-src="' + esc(conv(i.filePath)) + '" alt="">'
     : (i.thumbPath
@@ -399,7 +462,7 @@ function tileHTML(i) {
   return '<figure class="gcell">' +
     '<div class="gmedia" data-view="' + i.id + '" role="button" tabindex="0">' + media +
     '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
-    '<button class="tlater' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
+    '<button class="tlater' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' + colb +
     '</div>' +
     '<figcaption class="gname">' + esc(cleanTitle(i)) + '</figcaption></figure>';
 }
@@ -440,6 +503,31 @@ function mountSpace() {
   });
 }
 
+function collectionView() {
+  const all = store.live('items').filter(i => inCol(i, colId) && i.filePath);
+  const vids = all.filter(i => i.kind === 'video');
+  const imgs = all.filter(i => i.kind === 'image');
+  const list = creatorTab === 'video' ? vids : imgs;
+  return '<main><div class="space" id="space">' +
+    '<div class="spacetabs">' +
+    '<button class="stab' + (creatorTab === 'video' ? ' on' : '') + '" data-ctab="video">Βίντεο <span>' + vids.length + '</span></button>' +
+    '<button class="stab' + (creatorTab === 'image' ? ' on' : '') + '" data-ctab="image">Εικόνες <span>' + imgs.length + '</span></button>' +
+    '</div>' +
+    (list.length ? '<div class="grid2">' + list.map(tileHTML).join('') + '</div>'
+                 : '<p class="muted empty2">Κενή συλλογή. Πάτα save σε υλικό και διάλεξέ την.</p>') +
+    '</div></main>';
+}
+
+function saveSheetHTML(i) {
+  const cols = store.live('collections');
+  return '<h2>Αποθήκευση σε συλλογή</h2>' +
+    '<p class="muted">' + esc(cleanTitle(i)) + '</p>' +
+    (cols.length ? '<div class="catlist">' + cols.map(c =>
+      '<label class="check"><input type="checkbox" id="col_' + c.id + '"' + (inCol(i, c.id) ? ' checked' : '') + '> ' + esc(c.name) + '</label>').join('') + '</div>' : '') +
+    '<input type="text" id="newcol" placeholder="νέα συλλογή με όνομα…">' +
+    '<div class="row"><button class="btn" data-v="ok">Αποθήκευση</button><button class="btn" data-v="">Άκυρο</button></div>';
+}
+
 function catPanelView() {
   const cur = creator(currentId);
   const cats = store.live('categories');
@@ -468,6 +556,7 @@ function viewerView() {
     '<button class="icon-btn' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
     '<button class="icon-btn" data-editmeta="' + i.id + '" aria-label="Σημείωση και tags">' + ICON_NOTE + '</button>' +
     '<button class="star vstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
+    '<button class="icon-btn" data-colpick="' + i.id + '" aria-label="Συλλογές">' + ICON_COL + '</button>' +
     linkBar(i) + '</div></div>';
 }
 
@@ -567,7 +656,7 @@ function wire() {
   on('brand', 'onclick', goHub);
   document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
   document.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { creatorTab = b.dataset.ctab; render(); });
-  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; creatorTab = 'video'; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
+  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; colId = null; creatorTab = 'video'; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
   document.querySelectorAll('[data-openitem]').forEach(b => b.onclick = () => { const it = store.data.items.find(x => x.id === b.dataset.openitem); if (it && it.kind === 'image' && !it.seenAt) { it.seenAt = new Date().toISOString(); store.upsert('items', it); } viewer = b.dataset.openitem; searchOpen = false; query = ''; render(); });
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = e => {
     if (e.target.dataset.assign !== undefined) return;
@@ -587,6 +676,38 @@ function wire() {
       if (Imp) await Imp.ensureCreatorDir({ username: v }).catch(() => {});
       drawerOpen = false; searchOpen = false; query = ''; resetFeed(); render();
     } catch (e) { alert(e.message); }
+  });
+  on('addcol', 'onclick', async () => {
+    const v = document.getElementById('newcolname').value.trim();
+    if (!v) return;
+    try { await store.upsert('collections', createCollection({ name: v })); render(); }
+    catch (e) { alert(e.message); }
+  });
+  on('colrename', 'onclick', async () => {
+    const c = store.live('collections').find(x => x.id === colId);
+    if (!c) return;
+    const r = await ask('<h2>Μετονομασία συλλογής</h2><input type="text" id="cn" value="' + esc(c.name) + '"><div class="row"><button class="btn" data-v="ok">Αποθήκευση</button><button class="btn" data-v="">Άκυρο</button></div>');
+    if (r.v !== 'ok') return;
+    const nm = String(r.fields.cn || '').trim();
+    if (!nm) return;
+    c.name = nm; c.updatedAt = new Date().toISOString();
+    await store.upsert('collections', c);
+    render();
+  });
+  on('coldel', 'onclick', async () => {
+    const c = store.live('collections').find(x => x.id === colId);
+    if (!c) return;
+    const n = store.live('items').filter(i => inCol(i, c.id)).length;
+    const r = await ask('<h2>Διαγραφή «' + esc(c.name) + '»</h2><p class="muted">' + n + ' αντικείμενα χάνουν την ένταξή τους· τα αρχεία και τα αγαπημένα μένουν.</p><div class="row"><button class="btn danger" data-v="yes">Διαγραφή</button><button class="btn" data-v="">Άκυρο</button></div>');
+    if (r.v !== 'yes') return;
+    const snap = await store.snapshot('delete-collection');
+    for (const i of store.live('items').filter(x => inCol(x, c.id))) {
+      i.collectionIds = (i.collectionIds || []).filter(x => x !== c.id);
+      i.updatedAt = new Date().toISOString();
+      await store.upsert('items', i);
+    }
+    await store.delete('collections', c.id);
+    undoSnap = snap.id; colId = null; resetFeed(); render();
   });
   on('addcat', 'onclick', async () => {
     const v = document.getElementById('newcat').value.trim();
@@ -829,6 +950,7 @@ function importBackup() {
     try {
       const data = await openBackup(await f.text());
       if (!Array.isArray(data.links) || !data.links.length) data.links = store.data.links;
+      if (!Array.isArray(data.collections) || !data.collections.length) data.collections = store.data.collections;
       await store.replaceAll(data, 'import');
       resetFeed(); render();
     } catch (e) { alert('Απορρίφθηκε: ' + e.message); }

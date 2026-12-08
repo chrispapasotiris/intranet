@@ -1,7 +1,7 @@
 import { normalizeStamps, softDelete, restore, uid } from './model.js';
 
-export const STORES = ['creators', 'categories', 'items', 'snapshots', 'links'];
-const DATA_STORES = ['creators', 'categories', 'items', 'links'];
+export const STORES = ['creators', 'categories', 'items', 'snapshots', 'links', 'collections'];
+const DATA_STORES = ['creators', 'categories', 'items', 'links', 'collections'];
 const MAX_RECORDS = 50000;
 export const MAX_SNAPSHOTS = 10;
 
@@ -14,22 +14,24 @@ export function validateData(d) {
   const out = {};
   for (const k of ['creators', 'categories', 'items']) out[k] = d[k].map(normalizeStamps);
   out.links = Array.isArray(d.links) ? d.links.filter(l => l && typeof l.sha256 === 'string') : [];
+  out.collections = Array.isArray(d.collections) ? d.collections.map(normalizeStamps) : [];
   return out;
 }
 
 export class Store {
   constructor(adapter) {
     this.a = adapter;
-    this.data = { creators: [], categories: [], items: [], links: [] };
+    this.data = { creators: [], categories: [], items: [], links: [], collections: [] };
     this.snapshots = [];
   }
   async load() {
-    const [c, cat, it, sn, lk] = await Promise.all(STORES.map(s => this.a.all(s)));
+    const [c, cat, it, sn, lk, co] = await Promise.all(STORES.map(s => this.a.all(s)));
     this.data = {
       creators: c.map(normalizeStamps),
       categories: cat.map(normalizeStamps),
       items: it.map(normalizeStamps),
-      links: lk || []
+      links: lk || [],
+      collections: (co || []).map(normalizeStamps)
     };
     this.snapshots = sn || [];
     return this;

@@ -72,6 +72,17 @@ export function createItem(input = {}) {
     notes: optString(input.notes, 2000),
     thumbPath: optString(input.thumbPath, 512),
     seenAt: typeof input.seenAt === 'string' ? input.seenAt : '',
+    collectionIds: Array.isArray(input.collectionIds) ? [...new Set(input.collectionIds)].slice(0, 40) : [],
+    createdAt: input.createdAt || now,
+    updatedAt: now
+  });
+}
+
+export function createCollection(input = {}) {
+  const now = new Date().toISOString();
+  return normalizeStamps({
+    id: input.id || uid(),
+    name: reqString(input.name, 'name', 60),
     createdAt: input.createdAt || now,
     updatedAt: now
   });
