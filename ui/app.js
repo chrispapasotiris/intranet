@@ -28,11 +28,11 @@ for (const c of store.data.creators) {
 
 let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
-let feedKind = 'video', undoSnap = null, undoTimer = null;
+let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
 const openCab = { add: false, media: false, cats: false, prefs: true };
 const cursors = new Map();
 let bag = [];
-let feedIO = null, activeIO = null, mo = null;
+let feedIO = null, activeIO = null, mo = null, spaceIO = null;
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const P = () => window.Capacitor?.Plugins;
@@ -98,8 +98,8 @@ function favCount() { return store.live('items').filter(i => i.starred && isMedi
 function closeSearch() { if (searchOpen) { searchOpen = false; render(); } }
 
 function render() {
-  [feedIO, activeIO, mo].forEach(o => o && o.disconnect());
-  feedIO = activeIO = mo = null;
+  [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
+  feedIO = activeIO = mo = spaceIO = null;
   const cur = creator(currentId);
   const cats = store.live('categories');
   const sugg = store.live('creators').filter(matches).slice(0, 8);
@@ -128,7 +128,7 @@ function render() {
       : '<span class="muted" style="margin-left:auto">Όλοι οι δημιουργοί</span>') +
     '</div>' +
 
-    '<main><div class="hub" id="hub">' + hubView() + '</div></main>' +
+    (cur ? creatorSpace(cur) : '<main><div class="hub" id="hub">' + hubView() + '</div></main>') +
 
     (drawerOpen ? '<div class="scrim" id="scrim"></div>' : '') +
     '<div class="drawer' + (drawerOpen ? ' open' : '') + '" id="drawer">' +
@@ -154,7 +154,8 @@ function render() {
     (viewer ? viewerView() : '') +
     (undoSnap ? '<div class="undoBar" id="undoBar"><span>Η ενέργεια καταγράφηκε.</span><button class="btn small warn" id="undo">Αναίρεση</button></div>' : '');
   wire();
-  mountHub();
+  bindSlots();
+  if (currentId) mountSpace(); else mountHub();
   const head = document.querySelector('.head');
   const fr = document.querySelector('.filterrow');
   if (head && fr) document.documentElement.style.setProperty('--chrome', (head.offsetHeight + fr.offsetHeight) + 'px');
@@ -203,6 +204,7 @@ function slotHTML(i) {
 }
 
 function mountHub() {
+  if (currentId) return;
   const feed = document.getElementById('feed');
   if (!feed) return;
   feed.addEventListener('scroll', () => { if (searchOpen) closeSearch(); }, { passive: true });
@@ -300,6 +302,43 @@ function bindSlots() {
   });
 }
 
+function tileHTML(i) {
+  const star = '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>';
+  const media = i.kind === 'image'
+    ? '<img class="th" data-src="' + esc(conv(i.filePath)) + '" alt="">'
+    : '<video class="th" muted playsinline preload="metadata" data-src="' + esc(conv(i.filePath)) + '#t=0.5"></video>' +
+      '<span class="dur">' + fmtDur(i.durationMs) + '</span>';
+  return '<button class="gtile" data-view="' + i.id + '">' + media + star +
+    '<span class="gcap">' + esc(cleanTitle(i)) + '</span></button>';
+}
+
+function creatorSpace(c) {
+  const vids = store.live('items').filter(i => i.creatorId === c.id && i.kind === 'video');
+  const imgs = store.live('items').filter(i => i.creatorId === c.id && i.kind === 'image');
+  const list = creatorTab === 'video' ? vids : imgs;
+  return '<main><div class="space" id="space">' +
+    '<div class="spacetabs">' +
+    '<button class="stab' + (creatorTab === 'video' ? ' on' : '') + '" data-ctab="video">Βίντεο <span>' + vids.length + '</span></button>' +
+    '<button class="stab' + (creatorTab === 'image' ? ' on' : '') + '" data-ctab="image">Εικόνες <span>' + imgs.length + '</span></button>' +
+    '</div>' +
+    (list.length ? '<div class="grid2">' + list.map(tileHTML).join('') + '</div>'
+                 : '<p class="muted empty2">Κενό εδώ.</p>') +
+    '</div></main>';
+}
+
+function mountSpace() {
+  const space = document.getElementById('space');
+  if (!space) return;
+  spaceIO = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    const el = e.target;
+    const src = el.dataset.src;
+    if (src) { el.src = src; delete el.dataset.src; if (el.tagName === 'VIDEO') el.load().catch?.(() => {}); }
+    spaceIO.unobserve(el);
+  }), { root: space, rootMargin: '300px' });
+  space.querySelectorAll('[data-src]').forEach(el => spaceIO.observe(el));
+}
+
 function catPanelView() {
   const cur = creator(currentId);
   const cats = store.live('categories');
@@ -317,9 +356,14 @@ function catPanelView() {
 function viewerView() {
   const i = store.data.items.find(x => x.id === viewer);
   if (!i) return '';
+  const c = creator(i.creatorId);
   return '<div class="viewer" id="viewer"><button class="icon-btn x" id="vclose">✕</button>' +
-    (i.kind === 'image' ? '<img src="' + esc(conv(i.filePath)) + '" alt="">' : '<video controls autoplay playsinline src="' + esc(conv(i.filePath)) + '"></video>') +
-    '</div>';
+    (i.kind === 'image'
+      ? '<img src="' + esc(conv(i.filePath)) + '" alt="">'
+      : '<video controls autoplay playsinline src="' + esc(conv(i.filePath)) + '"></video>') +
+    '<div class="vbar"><span class="t"><strong>' + esc(c ? c.username : '—') + '</strong> · ' + esc(cleanTitle(i)) + '</span>' +
+    '<button class="star vstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
+    linkBar(i) + '</div></div>';
 }
 
 function wire() {
@@ -350,7 +394,8 @@ function wire() {
   on('movecreator', 'onclick', moveCreator);
   on('autoplay', 'onchange', e => { prefs = savePrefs({ autoplay: e.target.checked }); });
   document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
-  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
+  document.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { creatorTab = b.dataset.ctab; render(); });
+  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; creatorTab = 'video'; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = e => {
     if (e.target.dataset.assign !== undefined) return;
     catFilter = b.dataset.filter || null; resetFeed(); render();
