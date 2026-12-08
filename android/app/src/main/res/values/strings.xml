@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Intranet</string>
+    <string name="title_activity_main">Intranet</string>
+    <string name="package_name">app.intranet.mobile</string>
+    <string name="custom_url_scheme">app.intranet.mobile</string>
+</resources>

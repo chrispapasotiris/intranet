@@ -1,0 +1,249 @@
+package app.intranet.mobile;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.database.Cursor;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import org.json.JSONObject;
+
+@CapacitorPlugin(name = "Importer")
+public class ImporterPlugin extends Plugin {
+  private boolean folderMode = false;
+
+  @PluginMethod
+  public void pickVideos(PluginCall call) {
+    folderMode = false;
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    i.setType("*/*");
+    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "image/*"});
+    i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+    startActivityForResult(call, i, "pickResult");
+  }
+
+  @PluginMethod
+  public void pickFolder(PluginCall call) {
+    folderMode = true;
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+    startActivityForResult(call, i, "pickResult");
+  }
+
+  @ActivityCallback
+  public void pickResult(PluginCall call, ActivityResult result) {
+    if (call == null) return;
+    if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+      call.reject("Ακυρώθηκε."); return;
+    }
+    Intent d = result.getData();
+    JSObject o = new JSObject();
+    if (folderMode) {
+      Uri tree = d.getData();
+      o.put("treeUri", tree.toString());
+      o.put("name", DocumentsContract.getTreeDocumentId(tree));
+    } else {
+      JSArray files = new JSArray();
+      if (d.getClipData() != null)
+        for (int k = 0; k < d.getClipData().getItemCount(); k++)
+          files.put(meta(d.getClipData().getItemAt(k).getUri()));
+      else if (d.getData() != null) files.put(meta(d.getData()));
+      o.put("files", files);
+    }
+    call.resolve(o);
+  }
+
+  private JSObject meta(Uri u) {
+    JSObject o = new JSObject();
+    o.put("uri", u.toString());
+    o.put("name", u.getLastPathSegment());
+    o.put("size", 0L);
+    o.put("duration", 0L);
+    String mime = getContext().getContentResolver().getType(u);
+    o.put("mime", mime == null ? "" : mime);
+    Cursor c = getContext().getContentResolver().query(u, null, null, null, null);
+    if (c != null) {
+      try {
+        if (c.moveToFirst()) {
+          int ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+          int si = c.getColumnIndex(OpenableColumns.SIZE);
+          if (ni >= 0 && !c.isNull(ni)) o.put("name", c.getString(ni));
+          if (si >= 0 && !c.isNull(si)) o.put("size", c.getLong(si));
+        }
+      } finally { c.close(); }
+    }
+    return o;
+  }
+
+  @PluginMethod
+  public void listFolder(PluginCall call) {
+    Uri tree = Uri.parse(call.getString("treeUri"));
+    JSArray out = new JSArray();
+    try { walk(tree, DocumentsContract.getTreeDocumentId(tree), out); }
+    catch (Exception e) { call.reject(e.getMessage()); return; }
+    JSObject o = new JSObject();
+    o.put("files", out);
+    call.resolve(o);
+  }
+
+  private void walk(Uri tree, String docId, JSArray out) {
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
+    Cursor c = getContext().getContentResolver().query(children,
+        new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                     DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                     DocumentsContract.Document.COLUMN_MIME_TYPE,
+                     DocumentsContract.Document.COLUMN_SIZE},
+        null, null, null);
+    if (c == null) return;
+    try {
+      while (c.moveToNext()) {
+        String id = c.getString(0), name = c.getString(1), mime = c.getString(2);
+        long size = c.isNull(3) ? 0 : c.getLong(3);
+        if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) walk(tree, id, out);
+        else if (mime != null && (mime.startsWith("video") || mime.startsWith("image"))) {
+          JSObject o = new JSObject();
+          o.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString());
+          o.put("name", name);
+          o.put("size", size);
+          o.put("duration", 0L);
+          o.put("mime", mime);
+          out.put(o);
+        }
+      }
+    } finally { c.close(); }
+  }
+
+  @PluginMethod
+  public void importFiles(PluginCall call) {
+    JSArray files = call.getArray("files");
+    File dir = new File(getContext().getExternalFilesDir(null), "media");
+    dir.mkdirs();
+    new Thread(() -> {
+      JSArray done = new JSArray();
+      try {
+        int total = files.length();
+        byte[] buf = new byte[1024 * 1024];
+        for (int idx = 0; idx < total; idx++) {
+          JSONObject f = files.getJSONObject(idx);
+          Uri u = Uri.parse(f.getString("uri"));
+          String name = f.optString("name", "file" + idx);
+          String mime = f.optString("mime", "");
+          if (mime.isEmpty()) {
+            String t = getContext().getContentResolver().getType(u);
+            mime = t == null ? "" : t;
+          }
+          long declared = f.optLong("size", 0);
+          File part = new File(dir, ".part-" + idx);
+          MessageDigest md = MessageDigest.getInstance("SHA-256");
+          long size = 0;
+          InputStream in = getContext().getContentResolver().openInputStream(u);
+          FileOutputStream out = new FileOutputStream(part);
+          int n;
+          while ((n = in.read(buf)) > 0) {
+            md.update(buf, 0, n); out.write(buf, 0, n); size += n;
+            JSObject p = new JSObject();
+            p.put("index", idx); p.put("total", total); p.put("name", name);
+            p.put("done", size); p.put("expected", declared);
+            p.put("percent", declared > 0 ? (int) (size * 100 / declared) : 0);
+            notifyListeners("progress", p);
+          }
+          out.getFD().sync(); out.close(); in.close();
+          String sha = hex(md.digest());
+          MessageDigest md2 = MessageDigest.getInstance("SHA-256");
+          InputStream vi = new FileInputStream(part);
+          while ((n = vi.read(buf)) > 0) md2.update(buf, 0, n);
+          vi.close();
+          if (!hex(md2.digest()).equals(sha)) { part.delete(); throw new Exception("Αποτυχία επαλήθευσης: " + name); }
+          String ext = extFor(name, mime);
+          File fin = new File(dir, sha + ext);
+          if (!fin.exists()) {
+            if (!part.renameTo(fin)) { part.delete(); throw new Exception("Αποτυχία μετονομασίας: " + name); }
+          } else part.delete();
+          long dur = 0;
+          if (mime.startsWith("video")) {
+            try {
+              MediaMetadataRetriever r = new MediaMetadataRetriever();
+              r.setDataSource(getContext(), u);
+              String ds = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+              if (ds != null) dur = Long.parseLong(ds);
+              r.release();
+            } catch (Exception ignored) {}
+          }
+          JSObject o = new JSObject();
+          o.put("uri", u.toString()); o.put("name", name); o.put("size", size);
+          o.put("duration", dur); o.put("sha256", sha); o.put("mime", mime);
+          o.put("path", fin.getAbsolutePath());
+          done.put(o);
+          JSObject p = new JSObject();
+          p.put("index", idx); p.put("total", total); p.put("name", name);
+          p.put("percent", 100); p.put("fileDone", true);
+          notifyListeners("progress", p);
+        }
+        JSObject res = new JSObject();
+        res.put("files", done);
+        call.resolve(res);
+      } catch (Exception e) {
+        call.reject(e.getMessage() == null ? "Σφάλμα εισαγωγής" : e.getMessage());
+      }
+    }).start();
+  }
+
+  private static String extFor(String name, String mime) {
+    if (name.contains(".")) return name.substring(name.lastIndexOf('.'));
+    if (mime.equals("image/jpeg")) return ".jpg";
+    if (mime.equals("image/png")) return ".png";
+    if (mime.equals("image/webp")) return ".webp";
+    if (mime.equals("image/gif")) return ".gif";
+    if (mime.equals("video/webm")) return ".webm";
+    if (mime.equals("video/x-matroska")) return ".mkv";
+    return ".mp4";
+  }
+
+  @PluginMethod
+  public void deleteSource(PluginCall call) {
+    try {
+      boolean ok = DocumentsContract.deleteDocument(getContext().getContentResolver(), Uri.parse(call.getString("uri")));
+      JSObject o = new JSObject();
+      o.put("deleted", ok);
+      call.resolve(o);
+    } catch (Exception e) { call.reject(e.getMessage()); }
+  }
+
+  @PluginMethod
+  public void deleteLibraryFile(PluginCall call) {
+    try {
+      File base = getContext().getExternalFilesDir(null);
+      File dir = new File(base, "media").getCanonicalFile();
+      File old = new File(base, "videos").getCanonicalFile();
+      File f = new File(call.getString("path")).getCanonicalFile();
+      boolean okDir = f.getPath().startsWith(dir.getPath() + File.separator)
+                   || f.getPath().startsWith(old.getPath() + File.separator);
+      if (!okDir) { call.reject("Εκτός φακέλου βιβλιοθήκης."); return; }
+      JSObject o = new JSObject();
+      o.put("deleted", f.delete());
+      call.resolve(o);
+    } catch (Exception e) { call.reject(e.getMessage()); }
+  }
+
+  private static String hex(byte[] b) {
+    StringBuilder s = new StringBuilder();
+    for (byte x : b) s.append(String.format("%02x", x));
+    return s.toString();
+  }
+}

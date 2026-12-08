@@ -1,0 +1,7 @@
+{
+  "appId": "app.intranet.mobile",
+  "appName": "Intranet",
+  "webDir": "ui",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}

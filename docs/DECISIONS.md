@@ -1,0 +1,11 @@
+# Αποφάσεις
+- Capacitor + vanilla ES modules, χωρίς framework και χωρίς bundler.
+- Ο πυρήνας ζει στο ui/core γιατί το Capacitor αντιγράφει μόνο το webDir.
+- Sync-ready σχήμα (uid/updatedAt/tombstones) αλλά ΟΧΙ sync στο v1.
+- Backup JSON + SHA-256· αποτυχία snapshot μπλοκάρει καταστροφική ενέργεια.
+- Ταυτοποίηση: SHA-256 κατά τη μεταφορά· μέγεθος/διάρκεια μόνο ως ένδειξη.
+- Μεταφορά = διαγραφή πηγής ΜΟΝΟ αφού το περιεχόμενο μπει στη βιβλιοθήκη.
+- Εξαγωγή πίσω σε φάκελο με επαλήθευση hash προορισμού πριν τη διαγραφή.
+- Παλέτα: κάρβουνο #191d21, πετρόλ #12808c, κεχριμπάρι #e0a458.
+- tar override 8.0.2: dev-only CLI tree, Node 22 απαιτείται.
+- Safe-area: native insets / density → CSS vars· max(env(), var()).
