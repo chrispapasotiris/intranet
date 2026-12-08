@@ -25,3 +25,9 @@ test('το OCR κείμενο μετράει στην αναζήτηση', () =>
   assert.equal(itemMatches(i, 'threat tracker'), true);
   assert.equal(itemMatches(i, 'ollama'), true);
 });
+
+test('το OCR κείμενο μετράει στην αναζήτηση', () => {
+  const i = { title: 'post', ocrText: 'GTIG AI Threat Tracker ollama 102k stars' };
+  assert.equal(itemMatches(i, 'threat tracker'), true);
+  assert.equal(itemMatches(i, 'ollama'), true);
+});
