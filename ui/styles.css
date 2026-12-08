@@ -164,3 +164,17 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
 .gmedia .tstar.on { color: var(--accent2); border-color: var(--accent2); }
 .gmedia .tstar.on svg { fill: var(--accent2); }
 .gname { margin: 6px 2px 0; font-size: .75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #22282c; --surface: #2b3237; --line: #3c444a;
+  --text: #e8eaec; --muted: #9aa1a7;
+  --accent: #338AA4; --accent-hi: #6cb9d0; --accent2: #e0a458; --danger: #c65b4e;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e9e7e2; --surface: #f8f6f3; --line: #d3cfc7;
+  --text: #2b2f33; --muted: #6d747a;
+  --accent: #338AA4; --accent-hi: #1f6f86; --accent2: #a06b1f; --danger: #a84437;
+}
+.exporter { margin: 0 0 10px; }
+#brand { cursor: pointer; }

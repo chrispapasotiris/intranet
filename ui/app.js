@@ -65,6 +65,9 @@ const ICON_STAR = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4
 const ICON_FS = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 const ICON_SHARE = '<svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/></svg>';
 const ICON_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
+const ICON_SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/></svg>';
+const ICON_MOON = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
 
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function matches(c) {
@@ -103,6 +106,7 @@ function nextFeed() {
 function resetFeed() { bag = []; cursors.clear(); }
 function favCount() { return store.live('items').filter(i => i.starred && isMedia(i)).length; }
 function closeSearch() { if (searchOpen) { searchOpen = false; render(); } }
+function goHub() { currentId = null; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); }
 
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
@@ -112,17 +116,19 @@ function render() {
   const sugg = store.live('creators').filter(matches).slice(0, 8);
   app.innerHTML =
     '<div class="head"><div class="topbar">' +
+    (cur ? '<button class="icon-btn" id="homebtn" aria-label="Κεντρική ροή">' + ICON_BACK + '</button>' : '') +
     '<button class="icon-btn" id="menu" aria-label="Μενού">' + ICON_MENU + '</button>' +
     (searchOpen
       ? '<div class="searchwrap"><input id="q" type="text" placeholder="Όνομα δημιουργού…" value="' + esc(query) + '" autocomplete="off">' +
         '<div class="suggest">' + (sugg.length
           ? sugg.map(c => '<button data-open="' + c.id + '">' + esc(c.username) + (catName(c.categoryId) ? ' <span class="muted">· ' + esc(catName(c.categoryId)) + '</span>' : '') + '</button>').join('')
           : '<div class="muted">Κανένας δημιουργός ταιριάζει.</div>') + '</div></div>'
-      : '<div class="brand">Intranet</div>') +
+      : '<div class="brand" id="brand">Intranet</div>') +
     '<button class="icon-btn" id="searchbtn" aria-label="Αναζήτηση">' + ICON_SEARCH + '</button>' +
     '<button class="icon-btn' + (feedKind === 'video' ? ' on' : '') + '" id="modevideo" aria-label="Βίντεο">' + ICON_FILM + '</button>' +
     '<button class="icon-btn' + (feedKind === 'image' ? ' on' : '') + '" id="modeimage" aria-label="Εικόνες">' + ICON_IMG + '</button>' +
     '<button class="icon-btn fav' + (feedKind === 'fav' ? ' on' : '') + '" id="modefav" aria-label="Αγαπημένα">' + ICON_STAR + (favCount() ? '<span class="badge" id="favbadge">' + favCount() + '</span>' : '') + '</button>' +
+    '<button class="icon-btn" id="themebtn" aria-label="Εναλλαγή θέματος">' + (prefs.theme === 'light' ? ICON_MOON : ICON_SUN) + '</button>' +
     '</div></div>' +
     '<div class="filterrow">' +
     '<button class="chip" id="catbtn">' + (catFilter ? esc(catName(catFilter) || 'Κατηγορία') : 'Κατηγορία') + '</button>' +
@@ -140,7 +146,6 @@ function render() {
     (drawerOpen ? '<div class="scrim" id="scrim"></div>' : '') +
     '<div class="drawer' + (drawerOpen ? ' open' : '') + '" id="drawer">' +
     cabinet('prefs', 'Ρυθμίσεις',
-      '<div class="row"><span class="muted">Θέμα</span><select id="theme"><option value="dark">Σκοτεινό (σταχτί)</option><option value="light">Φωτεινό</option><option value="auto">Αυτόματο</option></select></div>' +
       '<label class="check"><input type="checkbox" id="autoplay"' + (prefs.autoplay ? ' checked' : '') + '> Αυτόματη αναπαραγωγή βίντεο</label>') +
     cabinet('add', 'Προσθήκη δημιουργού',
       '<input type="text" id="newc" placeholder="username">' +
@@ -149,8 +154,6 @@ function render() {
       '<div class="row"><button class="btn" id="pickv">Πολλαπλή επιλογή</button><button class="btn" id="pickf">Ολόκληρος φάκελος</button></div>' +
       '<label class="check"><input type="checkbox" id="move"' + (moveEnabled ? ' checked' : '') + '> Μεταφορά — διαγραφή πηγής μετά την εισαγωγή</label>' +
       '<div class="bar" id="bar" hidden><span id="fill"></span></div><p class="muted" id="prog"></p>' +
-      '<div class="row"><button class="btn" id="copyout">Αντιγραφή πίσω</button><button class="btn warn" id="moveout">Μεταφορά πίσω</button></div>' +
-      '<div class="bar out" id="bar2" hidden><span id="fill2"></span></div><p class="muted" id="prog2"></p>' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
     cabinet('cats', 'Κατηγορίες',
       '<input type="text" id="newcat" placeholder="όνομα κατηγορίας">' +
@@ -331,6 +334,8 @@ function creatorSpace(c) {
     '<button class="stab' + (creatorTab === 'video' ? ' on' : '') + '" data-ctab="video">Βίντεο <span>' + vids.length + '</span></button>' +
     '<button class="stab' + (creatorTab === 'image' ? ' on' : '') + '" data-ctab="image">Εικόνες <span>' + imgs.length + '</span></button>' +
     '</div>' +
+    '<div class="row exporter"><button class="btn small" id="copyout">Αντιγραφή πίσω</button><button class="btn warn small" id="moveout">Μεταφορά πίσω</button></div>' +
+    '<div class="bar out" id="bar2" hidden><span id="fill2"></span></div><p class="muted" id="prog2"></p>' +
     (list.length ? '<div class="grid2">' + list.map(tileHTML).join('') + '</div>'
                  : '<p class="muted empty2">Κενό εδώ.</p>') +
     '</div></main>';
@@ -410,8 +415,9 @@ function wire() {
   on('delcreator', 'onclick', deleteCreator);
   on('movecreator', 'onclick', moveCreator);
   on('autoplay', 'onchange', e => { prefs = savePrefs({ autoplay: e.target.checked }); });
-  const th = document.getElementById('theme'); if (th) th.value = prefs.theme || 'dark';
-  on('theme', 'onchange', e => { prefs = savePrefs({ theme: e.target.value }); applyTheme(); render(); });
+  on('themebtn', 'onclick', () => { prefs = savePrefs({ theme: prefs.theme === 'light' ? 'dark' : 'light' }); applyTheme(); render(); });
+  on('homebtn', 'onclick', goHub);
+  on('brand', 'onclick', goHub);
   document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
   document.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { creatorTab = b.dataset.ctab; render(); });
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; creatorTab = 'video'; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
@@ -443,8 +449,8 @@ function wire() {
   on('pickv', 'onclick', () => startImport(false));
   on('pickf', 'onclick', () => startImport(true));
   on('move', 'onchange', e => { moveEnabled = e.target.checked; });
-  on('copyout', 'onclick', () => exportMedia(false));
-  on('moveout', 'onclick', () => exportMedia(true));
+  on('copyout', 'onclick', () => exportMedia(false, currentId));
+  on('moveout', 'onclick', () => exportMedia(true, currentId));
   on('exp', 'onclick', exportBackup);
   on('imp', 'onclick', importBackup);
 }
@@ -583,12 +589,12 @@ async function startImport(folder) {
   finally { busy = false; }
 }
 
-async function exportMedia(move) {
+async function exportMedia(move, cid) {
   if (busy) return;
   const E = P()?.Exporter, Imp = P()?.Importer;
   if (!E || !Imp) { alert('Η εξαγωγή απαιτεί το native build.'); return; }
-  const media = store.live('items').filter(i => isMedia(i) && i.filePath);
-  if (!media.length) { say('Δεν υπάρχουν media.'); return; }
+  const media = store.live('items').filter(i => isMedia(i) && i.filePath && (!cid || i.creatorId === cid));
+  if (!media.length) { say('Δεν υπάρχουν media εδώ.'); return; }
   busy = true;
   try {
     const t = await E.pickDest();
