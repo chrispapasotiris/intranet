@@ -947,7 +947,12 @@ async function startImport(folder, prefiles) {
           title: s.name, filePath: placed.path, mime: s.mime, sizeBytes: s.size,
           durationMs: s.duration, sha256: s.sha256, creatorId: c.id, status: 'imported', thumbPath: thumb,
           url: reg ? reg.url : '', rawUrl: reg ? reg.rawUrl : ''
-        }));
+        });
+        if (rec.kind === 'image') {
+          const txt = await ocrItem(rec);
+          if (txt !== null) { rec.ocrText = txt; await attachOcrLink(rec); }
+        }
+        await store.upsert('items', rec);
         committed++;
       }
       if (moveEnabled) await Imp.deleteSource({ uri: s.uri }).catch(() => {});
