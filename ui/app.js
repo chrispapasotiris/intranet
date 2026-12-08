@@ -87,6 +87,7 @@ const ICON_MOON = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 
 const ICON_BOOKMARK = '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
 const ICON_NOTE = '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/></svg>';
 const ICON_COL = '<svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M4 7l2-3h5l2 3"/><path d="M9 12h6"/></svg>';
+const ICON_CLOCK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>';
 
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function matches(c) {
@@ -149,7 +150,7 @@ function render() {
     '<button class="icon-btn' + (feedKind === 'video' ? ' on' : '') + '" id="modevideo" aria-label="Βίντεο">' + ICON_FILM + '</button>' +
     '<button class="icon-btn' + (feedKind === 'image' ? ' on' : '') + '" id="modeimage" aria-label="Εικόνες">' + ICON_IMG + '</button>' +
     '<button class="icon-btn fav' + (feedKind === 'fav' ? ' on' : '') + '" id="modefav" aria-label="Αγαπημένα">' + ICON_STAR + (favCount() ? '<span class="badge" id="favbadge">' + favCount() + '</span>' : '') + '</button>' +
-    '<button class="icon-btn' + (feedKind === 'later' ? ' on' : '') + '" id="modelater" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
+    '<button class="icon-btn' + (feedKind === 'later' ? ' on' : '') + '" id="modelater" aria-label="Θα το δω">' + ICON_CLOCK + '</button>' +
     '<button class="icon-btn" id="themebtn" aria-label="Εναλλαγή θέματος">' + (prefs.theme === 'light' ? ICON_MOON : ICON_SUN) + '</button>' +
     '</div></div>' +
     '<div class="filterrow">' +
@@ -226,7 +227,7 @@ function hubView() {
   if (!any) return '<div class="empty"><p>' + (feedKind === 'fav'
     ? 'Κανένα αγαπημένο ακόμα. Πάτα το αστεράκι πάνω δεξιά σε ό,τι θεωρείς χρήσιμο.'
     : feedKind === 'later'
-    ? 'Κενή λίστα «θα το δω». Σημείωσε υλικό με τον σελιδοδείκτη.'
+    ? 'Κενή λίστα «θα το δω». Σημείωσε υλικό με το ρολόι.'
     : 'Δεν υπάρχει περιεχόμενο για προβολή.<br>Πρόσθεσε δημιουργό και media από το μενού.') + '</p>' +
         '</div>';
   if (feedKind === 'image') return '<div class="hfeed" id="feed"></div>' +
@@ -244,8 +245,8 @@ function slotHTML(i) {
   const c = creator(i.creatorId);
   const who = c ? c.username : '—';
   const star = '<button class="star' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
-    '<button class="tlater' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
-    '<button class="tcol" data-colpick="' + i.id + '" aria-label="Συλλογές">' + ICON_COL + '</button>';
+    '<button class="tlater' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + i.id + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
+    '<button class="tcol' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>';
   const meta = '<div class="meta"><span class="t"><strong>' + esc(who) + '</strong> · ' + esc(cleanTitle(i)) + '</span>' + linkBar(i) + '</div>';
   if (i.kind === 'image') {
     const cls = feedKind === 'image' ? 'hslot' : 'slot';
@@ -314,41 +315,26 @@ function bindSlots() {
       e.stopPropagation();
       const i = store.data.items.find(x => x.id === b.dataset.star);
       if (!i) return;
-      if (i.starred) {
-        i.starred = false;
-        i.collectionIds = [];
-        i.updatedAt = new Date().toISOString();
-        await store.upsert('items', i);
-        b.classList.remove('on');
-      } else {
-        const r = await ask(saveSheetHTML(i));
-        if (r.v !== 'ok') return;
-        const picked = Object.keys(r.fields).filter(k => k.indexOf('col_') === 0 && r.fields[k]).map(k => k.slice(4));
-        const nm = String(r.fields.newcol || '').trim();
-        if (nm) {
-          let c = store.live('collections').find(x => x.name.toLowerCase() === nm.toLowerCase());
-          if (!c) c = await store.upsert('collections', createCollection({ name: nm }));
-          picked.push(c.id);
-        }
-        i.collectionIds = [...new Set(picked)];
-        i.starred = true;
-        i.updatedAt = new Date().toISOString();
-        await store.upsert('items', i);
-        b.classList.add('on');
-      }
+      i.starred = !i.starred;
+      i.updatedAt = new Date().toISOString();
+      await store.upsert('items', i);
+      b.classList.toggle('on', i.starred);
       const n = favCount();
       const badge = document.getElementById('favbadge');
       if (badge) badge.textContent = n;
       else if (n) { const mb = document.getElementById('modefav'); if (mb) mb.insertAdjacentHTML('beforeend', '<span class="badge" id="favbadge">' + n + '</span>'); }
       if (feedKind === 'fav' && !i.starred) { const sl = b.closest('.slot, .hslot'); if (sl) sl.remove(); }
-      if (colId && !inCol(i, colId)) { const sl = b.closest('.gcell'); if (sl) sl.remove(); }
     };
   });
-  document.querySelectorAll('[data-colpick]:not([data-bound])').forEach(b => {
+  document.querySelectorAll('[data-colopen]').forEach(b => b.onclick = () => {
+    colId = b.dataset.colopen; currentId = null; creatorTab = 'video';
+    drawerOpen = false; searchOpen = false; query = ''; resetFeed(); render();
+  });
+  document.querySelectorAll('[data-save]:not([data-bound])').forEach(b => {
     b.dataset.bound = '1';
     b.onclick = async e => {
       e.stopPropagation();
-      const i = store.data.items.find(x => x.id === b.dataset.colpick);
+      const i = store.data.items.find(x => x.id === b.dataset.save);
       if (!i) return;
       const r = await ask(saveSheetHTML(i));
       if (r.v !== 'ok') return;
@@ -360,15 +346,11 @@ function bindSlots() {
         picked.push(c.id);
       }
       i.collectionIds = [...new Set(picked)];
-      i.starred = i.collectionIds.length > 0;
       i.updatedAt = new Date().toISOString();
       await store.upsert('items', i);
-      render();
+      b.classList.toggle('on', i.collectionIds.length > 0);
+      if (colId && !inCol(i, colId)) { const sl = b.closest('.gcell'); if (sl) sl.remove(); }
     };
-  });
-  document.querySelectorAll('[data-colopen]').forEach(b => b.onclick = () => {
-    colId = b.dataset.colopen; currentId = null; creatorTab = 'video';
-    drawerOpen = false; searchOpen = false; query = ''; resetFeed(); render();
   });
   document.querySelectorAll('[data-later]:not([data-bound])').forEach(b => {
     b.dataset.bound = '1';
@@ -450,7 +432,6 @@ function bindSlots() {
 }
 
 function tileHTML(i) {
-  const colb = '<button class="tcol" data-colpick="' + i.id + '" aria-label="Συλλογές">' + ICON_COL + '</button>';
   const media = i.kind === 'image'
     ? '<img class="th" data-src="' + esc(conv(i.filePath)) + '" alt="">'
     : (i.thumbPath
@@ -462,7 +443,8 @@ function tileHTML(i) {
   return '<figure class="gcell">' +
     '<div class="gmedia" data-view="' + i.id + '" role="button" tabindex="0">' + media +
     '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
-    '<button class="tlater' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' + colb +
+    '<button class="tlater' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + i.id + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
+    '<button class="tcol' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>' +
     '</div>' +
     '<figcaption class="gname">' + esc(cleanTitle(i)) + '</figcaption></figure>';
 }
@@ -553,10 +535,10 @@ function viewerView() {
         '<div class="gest" id="gest"></div><div class="gtoast" id="gtoast"></div></div>') +
     '<div class="vbar"><span class="t"><strong>' + esc(c ? c.username : '—') + '</strong> · ' + esc(cleanTitle(i)) +
     ((i.tags || []).length ? '<span class="tagrow">' + i.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</span>' : '') + '</span>' +
-    '<button class="icon-btn' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
+    '<button class="icon-btn' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>' +
     '<button class="icon-btn" data-editmeta="' + i.id + '" aria-label="Σημείωση και tags">' + ICON_NOTE + '</button>' +
     '<button class="star vstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
-    '<button class="icon-btn" data-colpick="' + i.id + '" aria-label="Συλλογές">' + ICON_COL + '</button>' +
+    '<button class="icon-btn' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + i.id + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
     linkBar(i) + '</div></div>';
 }
 

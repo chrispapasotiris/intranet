@@ -248,3 +248,5 @@ input[type=number] { background: var(--bg); color: var(--text); border: 1px soli
 .tcol svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linejoin: round; }
 .slot .tcol { top: 106px; right: 10px; width: 42px; height: 42px; }
 .slot .tcol svg { width: 22px; height: 22px; }
+.tcol.on { color: var(--accent2); border-color: var(--accent2); }
+.tcol.on svg { fill: none; }
