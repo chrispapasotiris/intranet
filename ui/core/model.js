@@ -65,6 +65,7 @@ export function createItem(input = {}) {
     creatorId: input.creatorId || null,
     status: ['linked', 'imported', 'downloaded'].includes(input.status) ? input.status : 'linked',
     sizeBytes: Number(input.sizeBytes) || 0,
+    starred: input.starred === true,
     createdAt: input.createdAt || now,
     updatedAt: now
   });
