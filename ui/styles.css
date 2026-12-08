@@ -216,3 +216,23 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
 :root[data-theme="light"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
 .linkres { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); }
 .linkres code { display: block; word-break: break-all; font-family: ui-monospace, monospace; font-size: .8rem; color: var(--accent-hi); }
+.topbar { gap: 4px; }
+.icon-btn { width: 34px; height: 34px; }
+.vwrap { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+.vwrap video { max-width: 100%; max-height: 86vh; }
+.gest { position: absolute; inset: 0 0 56px 0; z-index: 3; }
+.gtoast { position: absolute; top: 14%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.68); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: .9rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 4; }
+.gtoast.on { opacity: 1; }
+.tlater { position: absolute; top: 44px; right: 6px; width: 32px; height: 32px; border-radius: 50%; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.tlater svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linejoin: round; }
+.tlater.on { color: var(--accent); border-color: var(--accent); }
+.tlater.on svg { fill: var(--accent); }
+.slot .tlater { top: 58px; right: 10px; width: 42px; height: 42px; }
+.slot .tlater svg { width: 22px; height: 22px; }
+.resbadge { position: absolute; left: 6px; bottom: 34px; background: rgba(0,0,0,.62); color: var(--accent2); font-size: .66rem; border-radius: 6px; padding: 2px 6px; }
+.suggest .grp { padding: 6px 12px; font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+.tagrow { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-left: 8px; }
+.tag { border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; font-size: .68rem; color: var(--muted); }
+textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; width: 100%; resize: vertical; }
+textarea:focus { outline: 2px solid var(--accent); }
+.vbar .icon-btn { flex: 0 0 auto; }

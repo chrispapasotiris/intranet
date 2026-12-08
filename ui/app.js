@@ -7,6 +7,7 @@ import { findDuplicate, fmtSize, fmtDur } from './core/dedupe.js';
 import { classify } from './core/classify.js';
 import { canonicalize } from './core/urls.js';
 import { loadPrefs, savePrefs } from './core/prefs.js';
+import { itemMatches, parseTags } from './core/search.js';
 
 const app = document.getElementById('app');
 const adapter = ('indexedDB' in globalThis) ? idbAdapter() : memoryAdapter();
@@ -24,6 +25,14 @@ for (const i of store.data.items) {
   if (i.kind === 'link' || !i.filePath) continue;
   const k = classify(i.mime, i.title);
   if (k !== i.kind) { i.kind = k; i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
+}
+for (const i of store.data.items) {
+  let ch = false;
+  if (!Array.isArray(i.tags)) { i.tags = []; ch = true; }
+  if (typeof i.notes !== 'string') { i.notes = ''; ch = true; }
+  if (typeof i.positionMs !== 'number') { i.positionMs = 0; ch = true; }
+  if (typeof i.watchLater !== 'boolean') { i.watchLater = false; ch = true; }
+  if (ch) { i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
 }
 for (const c of store.data.creators) {
   if (c.username.includes('/')) {
@@ -68,6 +77,8 @@ const ICON_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
 const ICON_BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
 const ICON_SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/></svg>';
 const ICON_MOON = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
+const ICON_BOOKMARK = '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
+const ICON_NOTE = '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/></svg>';
 
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function matches(c) {
@@ -80,7 +91,7 @@ function feedCreators() {
 }
 function itemsOf(c) {
   return store.live('items').filter(i => i.creatorId === c.id && i.filePath &&
-    (feedKind === 'fav' ? (i.starred && isMedia(i)) : i.kind === feedKind));
+    (feedKind === 'fav' ? (i.starred && isMedia(i)) : feedKind === 'later' ? (i.watchLater && isMedia(i)) : i.kind === feedKind));
 }
 function nextFeed() {
   const src = feedCreators().filter(c => itemsOf(c).length);
@@ -114,6 +125,7 @@ function render() {
   const cur = creator(currentId);
   const cats = store.live('categories');
   const sugg = query.trim() ? store.live('creators').filter(matches).slice(0, 8) : [];
+  const itemSugg = query.trim() ? store.live('items').filter(i => isMedia(i) && itemMatches(i, query)).slice(0, 6) : [];
   app.innerHTML =
     '<div class="head"><div class="topbar">' +
     (cur ? '<button class="icon-btn" id="homebtn" aria-label="Κεντρική ροή">' + ICON_BACK + '</button>' : '') +
@@ -122,12 +134,15 @@ function render() {
       ? '<div class="searchwrap"><input id="q" type="text" placeholder="Όνομα δημιουργού…" value="' + esc(query) + '" autocomplete="off">' +
         '<div class="suggest">' + (sugg.length
           ? sugg.map(c => '<button data-open="' + c.id + '">' + esc(c.username) + (catName(c.categoryId) ? ' <span class="muted">· ' + esc(catName(c.categoryId)) + '</span>' : '') + '</button>').join('')
-          : '<div class="muted">' + (query.trim() ? 'Κανένας δημιουργός ταιριάζει.' : 'Πληκτρολόγησε για προτάσεις.') + '</div>') + '</div></div>'
+          : '<div class="muted">' + (query.trim() ? 'Κανένας δημιουργός ταιριάζει.' : 'Πληκτρολόγησε για προτάσεις.') + '</div>') +
+        (itemSugg.length ? '<div class="grp">Υλικό</div>' + itemSugg.map(i => '<button data-openitem="' + i.id + '">' + (i.kind === 'image' ? '▣ ' : '▶ ') + esc(cleanTitle(i)) + ' <span class="muted">· ' + esc((creator(i.creatorId) || {}).username || '—') + '</span></button>').join('') : '') +
+        '</div></div>'
       : '<div class="brand" id="brand">Intranet</div>') +
     '<button class="icon-btn" id="searchbtn" aria-label="Αναζήτηση">' + ICON_SEARCH + '</button>' +
     '<button class="icon-btn' + (feedKind === 'video' ? ' on' : '') + '" id="modevideo" aria-label="Βίντεο">' + ICON_FILM + '</button>' +
     '<button class="icon-btn' + (feedKind === 'image' ? ' on' : '') + '" id="modeimage" aria-label="Εικόνες">' + ICON_IMG + '</button>' +
     '<button class="icon-btn fav' + (feedKind === 'fav' ? ' on' : '') + '" id="modefav" aria-label="Αγαπημένα">' + ICON_STAR + (favCount() ? '<span class="badge" id="favbadge">' + favCount() + '</span>' : '') + '</button>' +
+    '<button class="icon-btn' + (feedKind === 'later' ? ' on' : '') + '" id="modelater" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
     '<button class="icon-btn" id="themebtn" aria-label="Εναλλαγή θέματος">' + (prefs.theme === 'light' ? ICON_MOON : ICON_SUN) + '</button>' +
     '</div></div>' +
     '<div class="filterrow">' +
@@ -172,6 +187,8 @@ function render() {
     (undoSnap ? '<div class="undoBar" id="undoBar"><span>Η ενέργεια καταγράφηκε.</span><button class="btn small warn" id="undo">Αναίρεση</button></div>' : '');
   wire();
   bindSlots();
+  bindResume();
+  if (viewer) bindGestures();
   if (currentId) mountSpace(); else mountHub();
   const head = document.querySelector('.head');
   const fr = document.querySelector('.filterrow');
@@ -191,6 +208,8 @@ function hubView() {
   const any = feedCreators().some(c => itemsOf(c).length);
   if (!any) return '<div class="empty"><p>' + (feedKind === 'fav'
     ? 'Κανένα αγαπημένο ακόμα. Πάτα το αστεράκι πάνω δεξιά σε ό,τι θεωρείς χρήσιμο.'
+    : feedKind === 'later'
+    ? 'Κενή λίστα «θα το δω». Σημείωσε υλικό με τον σελιδοδείκτη.'
     : 'Δεν υπάρχει περιεχόμενο για προβολή.<br>Πρόσθεσε δημιουργό και media από το μενού.') + '</p>' +
         '</div>';
   if (feedKind === 'image') return '<div class="hfeed" id="feed"></div>' +
@@ -207,7 +226,8 @@ function linkBar(i) {
 function slotHTML(i) {
   const c = creator(i.creatorId);
   const who = c ? c.username : '—';
-  const star = '<button class="star' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>';
+  const star = '<button class="star' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
+    '<button class="tlater' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>';
   const meta = '<div class="meta"><span class="t"><strong>' + esc(who) + '</strong> · ' + esc(cleanTitle(i)) + '</span>' + linkBar(i) + '</div>';
   if (i.kind === 'image') {
     const cls = feedKind === 'image' ? 'hslot' : 'slot';
@@ -271,6 +291,37 @@ function bindSlots() {
       if (feedKind === 'fav' && !i.starred) b.closest('.slot, .hslot').remove();
     };
   });
+  document.querySelectorAll('[data-later]:not([data-bound])').forEach(b => {
+    b.dataset.bound = '1';
+    b.onclick = async e => {
+      e.stopPropagation();
+      const i = store.data.items.find(x => x.id === b.dataset.later);
+      if (!i) return;
+      i.watchLater = !i.watchLater;
+      i.updatedAt = new Date().toISOString();
+      await store.upsert('items', i);
+      b.classList.toggle('on', i.watchLater);
+      if (feedKind === 'later' && !i.watchLater) { const sl = b.closest('.slot, .hslot'); if (sl) sl.remove(); }
+    };
+  });
+  document.querySelectorAll('[data-editmeta]:not([data-bound])').forEach(b => {
+    b.dataset.bound = '1';
+    b.onclick = async e => {
+      e.stopPropagation();
+      const i = store.data.items.find(x => x.id === b.dataset.editmeta);
+      if (!i) return;
+      const r = await ask('<h2>Σημείωση & tags</h2>' +
+        '<textarea id="nt" rows="4" placeholder="Τι κρατάς από αυτό…">' + esc(i.notes || '') + '</textarea>' +
+        '<input type="text" id="tg" placeholder="tags, χωρισμένα με κόμμα" value="' + esc((i.tags || []).join(', ')) + '">' +
+        '<div class="row"><button class="btn" data-v="ok">Αποθήκευση</button><button class="btn" data-v="">Άκυρο</button></div>');
+      if (r.v !== 'ok') return;
+      i.notes = String(r.fields.nt || '').slice(0, 2000);
+      i.tags = parseTags(r.fields.tg);
+      i.updatedAt = new Date().toISOString();
+      await store.upsert('items', i);
+      render();
+    };
+  });
   document.querySelectorAll('[data-fs]:not([data-bound])').forEach(b => {
     b.dataset.bound = '1';
     b.onclick = e => {
@@ -321,10 +372,12 @@ function tileHTML(i) {
   const media = i.kind === 'image'
     ? '<img class="th" data-src="' + esc(conv(i.filePath)) + '" alt="">'
     : '<video class="th" muted playsinline preload="metadata" data-src="' + esc(conv(i.filePath)) + '#t=0.5"></video>' +
-      '<span class="dur">' + fmtDur(i.durationMs) + '</span>';
+      '<span class="dur">' + fmtDur(i.durationMs) + '</span>' +
+      (i.positionMs > 1000 ? '<span class="resbadge">συνέχεια ' + fmtDur(i.positionMs) + '</span>' : '');
   return '<figure class="gcell">' +
     '<div class="gmedia" data-view="' + i.id + '" role="button" tabindex="0">' + media +
     '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
+    '<button class="tlater' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
     '</div>' +
     '<figcaption class="gname">' + esc(cleanTitle(i)) + '</figcaption></figure>';
 }
@@ -386,10 +439,68 @@ function viewerView() {
   return '<div class="viewer" id="viewer"><button class="icon-btn x" id="vclose">✕</button>' +
     (i.kind === 'image'
       ? '<img src="' + esc(conv(i.filePath)) + '" alt="">'
-      : '<video controls autoplay playsinline src="' + esc(conv(i.filePath)) + '"></video>') +
-    '<div class="vbar"><span class="t"><strong>' + esc(c ? c.username : '—') + '</strong> · ' + esc(cleanTitle(i)) + '</span>' +
+      : '<div class="vwrap"><video controls autoplay playsinline data-resume="' + i.id + '" src="' + esc(conv(i.filePath)) + '"></video>' +
+        '<div class="gest" id="gest"></div><div class="gtoast" id="gtoast"></div></div>') +
+    '<div class="vbar"><span class="t"><strong>' + esc(c ? c.username : '—') + '</strong> · ' + esc(cleanTitle(i)) +
+    ((i.tags || []).length ? '<span class="tagrow">' + i.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</span>' : '') + '</span>' +
+    '<button class="icon-btn' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_BOOKMARK + '</button>' +
+    '<button class="icon-btn" data-editmeta="' + i.id + '" aria-label="Σημείωση και tags">' + ICON_NOTE + '</button>' +
     '<button class="star vstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
     linkBar(i) + '</div></div>';
+}
+
+function bindGestures() {
+  const g = document.getElementById('gest');
+  const v = document.querySelector('#viewer video');
+  const t = document.getElementById('gtoast');
+  if (!g || !v) return;
+  let last = 0, lpTimer = null, lp = false, prevRate = 1;
+  const show = m => { if (!t) return; t.textContent = m; t.classList.add('on'); clearTimeout(show._t); show._t = setTimeout(() => t.classList.remove('on'), 700); };
+  g.addEventListener('pointerdown', () => {
+    lp = false;
+    lpTimer = setTimeout(() => { lp = true; prevRate = v.playbackRate; v.playbackRate = 2; show('2×'); }, 450);
+  });
+  const up = () => { clearTimeout(lpTimer); if (lp) { v.playbackRate = prevRate; lp = false; } };
+  g.addEventListener('pointerup', up);
+  g.addEventListener('pointercancel', up);
+  g.addEventListener('pointerleave', up);
+  g.addEventListener('click', e => {
+    if (lp) { lp = false; return; }
+    const now = Date.now();
+    const r = g.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    if (now - last < 300) {
+      last = 0;
+      if (x < 0.33) { v.currentTime = Math.max(0, v.currentTime - 10); show('−10″'); }
+      else if (x > 0.67) { v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10); show('+10″'); }
+      else { if (v.paused) v.play().catch(() => {}); else v.pause(); show(v.paused ? '❚❚' : '▶'); }
+    } else {
+      last = now;
+      setTimeout(() => { if (last === now) { if (v.paused) v.play().catch(() => {}); else v.pause(); } }, 300);
+    }
+  });
+}
+
+function bindResume() {
+  document.querySelectorAll('video[data-resume]:not([data-rb])').forEach(v => {
+    v.dataset.rb = '1';
+    const id = v.dataset.resume;
+    v.addEventListener('loadedmetadata', () => {
+      const i = store.data.items.find(x => x.id === id);
+      if (i && i.positionMs > 1000 && i.positionMs < v.duration * 1000 - 2000) v.currentTime = i.positionMs / 1000;
+    });
+    const save = () => {
+      const i = store.data.items.find(x => x.id === id);
+      if (!i) return;
+      const ms = v.ended ? 0 : Math.round(v.currentTime * 1000);
+      if (Math.abs(ms - (i.positionMs || 0)) > 800) {
+        i.positionMs = ms; i.updatedAt = new Date().toISOString();
+        store.upsert('items', i);
+      }
+    };
+    v.addEventListener('pause', save);
+    v.addEventListener('ended', save);
+  });
 }
 
 function wire() {
@@ -401,6 +512,7 @@ function wire() {
   on('modevideo', 'onclick', () => { feedKind = 'video'; resetFeed(); render(); });
   on('modeimage', 'onclick', () => { feedKind = 'image'; resetFeed(); render(); });
   on('modefav', 'onclick', () => { feedKind = 'fav'; resetFeed(); render(); });
+  on('modelater', 'onclick', () => { feedKind = 'later'; resetFeed(); render(); });
   on('catbtn', 'onclick', () => { catPanel = true; render(); });
   on('catclose', 'onclick', () => { catPanel = false; render(); });
   on('catmodal', 'onclick', e => { if (e.target.id === 'catmodal') { catPanel = false; render(); } });
@@ -413,8 +525,9 @@ function wire() {
     resetFeed(); render();
   });
   on('allbtn', 'onclick', () => { currentId = null; searchOpen = false; query = ''; resetFeed(); render(); });
-  on('vclose', 'onclick', () => { viewer = null; render(); });
-  on('viewer', 'onclick', e => { if (e.target.id === 'viewer') { viewer = null; render(); } });
+  const closeViewer = () => { const vv = document.querySelector('#viewer video'); if (vv) vv.pause(); viewer = null; render(); };
+  on('vclose', 'onclick', closeViewer);
+  on('viewer', 'onclick', e => { if (e.target.id === 'viewer') closeViewer(); });
   on('undo', 'onclick', async () => { clearTimeout(undoTimer); const id = undoSnap; undoSnap = null; await store.restoreSnapshot(id); resetFeed(); render(); });
   on('delcreator', 'onclick', deleteCreator);
   on('movecreator', 'onclick', moveCreator);
@@ -425,6 +538,7 @@ function wire() {
   document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
   document.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { creatorTab = b.dataset.ctab; render(); });
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; creatorTab = 'video'; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
+  document.querySelectorAll('[data-openitem]').forEach(b => b.onclick = () => { viewer = b.dataset.openitem; searchOpen = false; query = ''; render(); });
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = e => {
     if (e.target.dataset.assign !== undefined) return;
     catFilter = b.dataset.filter || null; resetFeed(); render();
@@ -525,7 +639,7 @@ function ask(html) {
     document.body.appendChild(d);
     d.querySelectorAll('button[data-v]').forEach(b => b.onclick = () => {
       const fields = {};
-      d.querySelectorAll('input[id]').forEach(inp => { fields[inp.id] = inp.value; });
+      d.querySelectorAll('input[id],textarea[id]').forEach(inp => { fields[inp.id] = inp.value; });
       const v = b.dataset.v;
       d.remove();
       resolve({ v, fields });

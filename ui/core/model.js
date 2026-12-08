@@ -66,6 +66,10 @@ export function createItem(input = {}) {
     status: ['linked', 'imported', 'downloaded'].includes(input.status) ? input.status : 'linked',
     sizeBytes: Number(input.sizeBytes) || 0,
     starred: input.starred === true,
+    positionMs: Number(input.positionMs) || 0,
+    watchLater: input.watchLater === true,
+    tags: Array.isArray(input.tags) ? input.tags.slice(0, 12) : [],
+    notes: optString(input.notes, 2000),
     createdAt: input.createdAt || now,
     updatedAt: now
   });
