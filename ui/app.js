@@ -50,7 +50,7 @@ let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
 let queue = [], queuePos = 0, hubOnlyUnseen = true, colId = null;
-const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false };
+const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false, later: false };
 const cursors = new Map();
 let bag = [];
 let feedIO = null, activeIO = null, mo = null, spaceIO = null;
@@ -60,8 +60,8 @@ const P = () => window.Capacitor?.Plugins;
 const conv = p => window.Capacitor?.convertFileSrc ? window.Capacitor.convertFileSrc(p) : p;
 const creator = id => store.data.creators.find(c => c.id === id) || null;
 const catName = id => (store.data.categories.find(c => c.id === id) || {}).name || null;
-const colName = id => (store.live('collections').find(c => c.id === id) || {}).name || null;
-const inCol = (i, id) => (i.collectionIds || []).includes(id);
+const colName = id => id === '__later' ? 'Θα το δω' : (store.live('collections').find(c => c.id === id) || {}).name || null;
+const inCol = (i, id) => id === '__later' ? !!i.watchLater : (i.collectionIds || []).includes(id);
 const isMedia = i => i.kind === 'video' || i.kind === 'image';
 function cleanTitle(i) {
   let t = String(i.title || '');
@@ -150,7 +150,6 @@ function render() {
     '<button class="icon-btn' + (feedKind === 'video' ? ' on' : '') + '" id="modevideo" aria-label="Βίντεο">' + ICON_FILM + '</button>' +
     '<button class="icon-btn' + (feedKind === 'image' ? ' on' : '') + '" id="modeimage" aria-label="Εικόνες">' + ICON_IMG + '</button>' +
     '<button class="icon-btn fav' + (feedKind === 'fav' ? ' on' : '') + '" id="modefav" aria-label="Αγαπημένα">' + ICON_STAR + (favCount() ? '<span class="badge" id="favbadge">' + favCount() + '</span>' : '') + '</button>' +
-    '<button class="icon-btn' + (feedKind === 'later' ? ' on' : '') + '" id="modelater" aria-label="Θα το δω">' + ICON_CLOCK + '</button>' +
     '<button class="icon-btn" id="themebtn" aria-label="Εναλλαγή θέματος">' + (prefs.theme === 'light' ? ICON_MOON : ICON_SUN) + '</button>' +
     '</div></div>' +
     '<div class="filterrow">' +
@@ -163,8 +162,8 @@ function render() {
       '<button class="btn small danger" id="delcreator">Διαγραφή</button>' +
       '<button class="btn small" id="allbtn">Όλοι</button></span>'
       : colId ? '<span class="who">' + esc(colName(colId) || 'Συλλογή') + '</span><span class="sp">' +
-        '<button class="btn small" id="colrename">Μετονομασία</button>' +
-        '<button class="btn small danger" id="coldel">Διαγραφή</button>' +
+        (colId !== '__later' ? '<button class="btn small" id="colrename">Μετονομασία</button>' +
+        '<button class="btn small danger" id="coldel">Διαγραφή</button>' : '') +
         '<button class="btn small" id="allbtn">Όλοι</button></span>'
       : '<span class="muted" style="margin-left:auto">Όλοι οι δημιουργοί</span>') +
     '</div>' +
@@ -184,6 +183,8 @@ function render() {
       '<label class="check"><input type="checkbox" id="move"' + (moveEnabled ? ' checked' : '') + '> Μεταφορά — διαγραφή πηγής μετά την εισαγωγή</label>' +
       '<div class="bar" id="bar" hidden><span id="fill"></span></div><p class="muted" id="prog"></p>' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
+    cabinet('later', 'Θα το δω',
+      '<div class="catlist"><button data-colopen="__later">Άνοιγμα λίστας<span class="muted">' + store.live('items').filter(i => i.watchLater).length + '</span></button></div>') +
     cabinet('cols', 'Συλλογές',
       '<input type="text" id="newcolname" placeholder="όνομα συλλογής">' +
       '<div class="row"><button class="btn" id="addcol">Δημιουργία</button></div>' +
@@ -496,7 +497,7 @@ function collectionView() {
     '<button class="stab' + (creatorTab === 'image' ? ' on' : '') + '" data-ctab="image">Εικόνες <span>' + imgs.length + '</span></button>' +
     '</div>' +
     (list.length ? '<div class="grid2">' + list.map(tileHTML).join('') + '</div>'
-                 : '<p class="muted empty2">Κενή συλλογή. Πάτα save σε υλικό και διάλεξέ την.</p>') +
+                 : '<p class="muted empty2">' + (colId === '__later' ? 'Κενή λίστα «θα το δω». Σημείωσε υλικό με το ρολόι πάνω στο πλαίσιο.' : 'Κενή συλλογή. Πάτα save σε υλικό και διάλεξέ την.') + '</p>') +
     '</div></main>';
 }
 
@@ -609,7 +610,6 @@ function wire() {
   on('modevideo', 'onclick', () => { feedKind = 'video'; resetFeed(); render(); });
   on('modeimage', 'onclick', () => { feedKind = 'image'; resetFeed(); render(); });
   on('modefav', 'onclick', () => { feedKind = 'fav'; resetFeed(); render(); });
-  on('modelater', 'onclick', () => { feedKind = 'later'; resetFeed(); render(); });
   on('seentgl', 'onclick', () => { hubOnlyUnseen = !hubOnlyUnseen; resetFeed(); render(); });
   on('qrestart', 'onclick', () => { hubOnlyUnseen = true; resetFeed(); render(); });
   on('qall', 'onclick', () => { hubOnlyUnseen = false; resetFeed(); render(); });
