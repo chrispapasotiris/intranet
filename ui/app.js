@@ -9,16 +9,28 @@ import { canonicalize } from './core/urls.js';
 import { loadPrefs, savePrefs } from './core/prefs.js';
 import { itemMatches, parseTags } from './core/search.js';
 import { makeQueue } from './core/queue.js';
+import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, hexRgb } from './core/theme.js';
 
 const app = document.getElementById('app');
 const adapter = ('indexedDB' in globalThis) ? idbAdapter() : memoryAdapter();
 const store = await new Store(adapter).load();
 let prefs = loadPrefs();
-function applyTheme() {
-  const t = prefs.theme === 'auto'
+function themeMode() {
+  return prefs.theme === 'auto'
     ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
     : (prefs.theme || 'dark');
-  document.documentElement.dataset.theme = t;
+}
+function channelsFor(mode) {
+  const stored = (prefs.channels || {})[mode] || {};
+  return { ...DEFAULT_CHANNELS[mode], ...stored };
+}
+function applyTheme() {
+  const mode = themeMode();
+  const vars = derive(channelsFor(mode));
+  const root = document.documentElement;
+  root.dataset.theme = mode;
+  root.style.colorScheme = mode;
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
 }
 applyTheme();
 
@@ -50,7 +62,7 @@ let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
 let queue = [], queuePos = 0, hubOnlyUnseen = true, colId = null;
-const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false, later: false };
+const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false, later: false, colors: false };
 const cursors = new Map();
 let bag = [];
 let feedIO = null, activeIO = null, mo = null, spaceIO = null;
@@ -183,6 +195,12 @@ function render() {
       '<label class="check"><input type="checkbox" id="move"' + (moveEnabled ? ' checked' : '') + '> Μεταφορά — διαγραφή πηγής μετά την εισαγωγή</label>' +
       '<div class="bar" id="bar" hidden><span id="fill"></span></div><p class="muted" id="prog"></p>' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
+    cabinet('colors', 'Χρώματα',
+      '<p class="muted">Τέσσερα κανάλια, όπως στο Warframe. Ό,τι αλλάζει εδώ βάφει όλη την εφαρμογή.</p>' +
+      CHANNELS.map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary · πεδίο', secondary: 'Secondary · κείμενο', tertiary: 'Tertiary · τονισμός', emissive: 'Emissive · λάμψη' })[k] + '</span>' +
+        '<input type="color" id="ch_' + k + '" value="' + channelsFor(themeMode())[k] + '">' +
+        '<input type="text" id="hx_' + k + '" value="' + channelsFor(themeMode())[k] + '" maxlength="7" spellcheck="false"></div>').join('') +
+      '<div class="row"><button class="btn small" id="chreset">Default</button><button class="btn small" id="chrand">Τυχαία</button><button class="btn small" id="chcopy">Αντιγραφή παλέτας</button></div>') +
     cabinet('later', 'Θα το δω',
       '<div class="catlist"><button data-colopen="__later">Άνοιγμα λίστας<span class="muted">' + store.live('items').filter(i => i.watchLater).length + '</span></button></div>') +
     cabinet('cols', 'Συλλογές',
@@ -634,6 +652,36 @@ function wire() {
   on('movecreator', 'onclick', moveCreator);
   on('autoplay', 'onchange', e => { prefs = savePrefs({ autoplay: e.target.checked }); });
   on('themebtn', 'onclick', () => { prefs = savePrefs({ theme: prefs.theme === 'light' ? 'dark' : 'light' }); applyTheme(); render(); });
+  const setChannel = (k, val) => {
+    if (!hexRgb(val)) return;
+    const mode = themeMode();
+    const ch = channelsFor(mode);
+    ch[k] = val.toLowerCase();
+    prefs = savePrefs({ channels: { ...(prefs.channels || {}), [mode]: ch } });
+    applyTheme();
+    const c = document.getElementById('ch_' + k), hx = document.getElementById('hx_' + k);
+    if (c) c.value = ch[k];
+    if (hx) hx.value = ch[k];
+  };
+  CHANNELS.forEach(k => {
+    on('ch_' + k, 'oninput', e => setChannel(k, e.target.value));
+    on('hx_' + k, 'onchange', e => setChannel(k, e.target.value.trim()));
+  });
+  on('chreset', 'onclick', () => {
+    const mode = themeMode();
+    prefs = savePrefs({ channels: { ...(prefs.channels || {}), [mode]: { ...DEFAULT_CHANNELS[mode] } } });
+    applyTheme(); render();
+  });
+  on('chrand', 'onclick', () => {
+    const mode = themeMode();
+    prefs = savePrefs({ channels: { ...(prefs.channels || {}), [mode]: randomChannels(mode) } });
+    applyTheme(); render();
+  });
+  on('chcopy', 'onclick', async () => {
+    const json = JSON.stringify(channelsFor(themeMode()), null, 2);
+    try { await navigator.clipboard.writeText(json); alert('Η παλέτα αντιγράφηκε.'); }
+    catch { alert(json); }
+  });
   on('homebtn', 'onclick', goHub);
   on('brand', 'onclick', goHub);
   document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
