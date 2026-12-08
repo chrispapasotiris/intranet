@@ -9,6 +9,7 @@ import { canonicalize } from './core/urls.js';
 import { loadPrefs, savePrefs } from './core/prefs.js';
 import { itemMatches, parseTags } from './core/search.js';
 import { extractUrl } from './core/share.js';
+import { encryptBackup, decryptBackup } from './core/crypto.js';
 import { makeQueue } from './core/queue.js';
 import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, hexRgb } from './core/theme.js';
 
@@ -64,7 +65,7 @@ let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
 let queue = [], queuePos = 0, hubOnlyUnseen = true, colId = null;
-const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false, later: false, colors: false };
+const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false, later: false, colors: false, integ: false, hist: false };
 const cursors = new Map();
 let bag = [];
 let feedIO = null, activeIO = null, mo = null, spaceIO = null;
@@ -196,7 +197,13 @@ function render() {
       '<div class="row"><button class="btn" id="pickv">Πολλαπλή επιλογή</button><button class="btn" id="pickf">Ολόκληρος φάκελος</button></div>' +
       '<label class="check"><input type="checkbox" id="move"' + (moveEnabled ? ' checked' : '') + '> Μεταφορά — διαγραφή πηγής μετά την εισαγωγή</label>' +
       '<div class="bar" id="bar" hidden><span id="fill"></span></div><p class="muted" id="prog"></p>' +
+      '<label class="check"><input type="checkbox" id="encchk"> Κρυπτογράφηση αντιγράφου</label>' +
+      '<input type="text" id="encpass" placeholder="κωδικός (για κρυπτογράφηση)">' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
+    cabinet('integ', 'Ακεραιότητα',
+      '<div class="row"><button class="btn" id="intgo">Έλεγχος ακεραιότητας</button></div><div id="intout"></div>') +
+    cabinet('hist', 'Ιστορικό',
+      '<div class="catlist">' + store.snapshots.slice().sort((x, y) => y.at.localeCompare(x.at)).map(sn => '<button data-snaprestore="' + sn.id + '">' + esc(sn.reason) + ' · ' + esc(sn.at.slice(0, 16).replace('T', ' ')) + '<span class="muted">' + ((sn.data.items || []).filter(i => !i.deleted).length) + ' αντικ.</span></button>').join('') + '</div>') +
     cabinet('colors', 'Χρώματα',
       '<p class="muted">Τέσσερα κανάλια, όπως στο Warframe. Ό,τι αλλάζει εδώ βάφει όλη την εφαρμογή.</p>' +
       CHANNELS.map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary · πεδίο', secondary: 'Secondary · κείμενο', tertiary: 'Tertiary · τονισμός', emissive: 'Emissive · λάμψη' })[k] + '</span>' +
@@ -441,7 +448,7 @@ function tileHTML(i) {
     ? '<img class="th" data-src="' + esc(conv(i.filePath)) + '" alt="">'
     : (i.thumbPath
       ? '<img class="th" data-src="' + esc(conv(i.thumbPath)) + '" alt="">'
-      : '<video class="th" muted playsinline preload="metadata" data-src="' + esc(conv(i.filePath)) + '#t=0.5"></video>') +
+      : '<div class="th nothumb">▶</div>') +
       '<span class="dur">' + fmtDur(i.durationMs) + '</span>' +
       (i.positionMs > 1000 ? '<span class="resbadge">συνέχεια ' + fmtDur(i.positionMs) + '</span>' : '') +
       (i.seenAt ? '<span class="seenbadge">✓</span>' : '');
@@ -618,6 +625,15 @@ function wire() {
   on('qrestart', 'onclick', () => { hubOnlyUnseen = true; resetFeed(); render(); });
   on('qall', 'onclick', () => { hubOnlyUnseen = false; resetFeed(); render(); });
   on('dlim', 'onchange', e => { prefs = savePrefs({ dailyLimit: Math.max(0, parseInt(e.target.value, 10) || 0) }); resetFeed(); render(); });
+  on('intgo', 'onclick', runIntegrity);
+  document.querySelectorAll('[data-snaprestore]').forEach(b => b.onclick = async () => {
+    const sn = store.snapshots.find(x => x.id === b.dataset.snaprestore);
+    if (!sn) return;
+    const r = await ask('<h2>Επαναφορά snapshot</h2><p class="muted">' + esc(sn.reason) + ' · ' + esc(sn.at.slice(0, 16).replace('T', ' ')) + '. Η τρέχουσα κατάσταση αντικαθίσταται.</p><div class="row"><button class="btn warn" data-v="yes">Επαναφορά</button><button class="btn" data-v="">Άκυρο</button></div>');
+    if (r.v !== 'yes') return;
+    await store.restoreSnapshot(sn.id);
+    resetFeed(); render();
+  });
   on('catbtn', 'onclick', () => { catPanel = true; render(); });
   on('catclose', 'onclick', () => { catPanel = false; render(); });
   on('catmodal', 'onclick', e => { if (e.target.id === 'catmodal') { catPanel = false; render(); } });
@@ -742,6 +758,18 @@ function wire() {
   on('imp', 'onclick', importBackup);
 }
 
+document.addEventListener('click', e => {
+  if (e.target.closest('button')) return;
+  const t = e.target.closest('[data-view]');
+  if (!t) return;
+  const it = store.data.items.find(x => x.id === t.dataset.view);
+  if (it && it.kind === 'image' && !it.seenAt) { it.seenAt = new Date().toISOString(); store.upsert('items', it); }
+  viewer = t.dataset.view; render();
+});
+document.addEventListener('keydown', e => {
+  const t = e.target.closest ? e.target.closest('[data-view]') : null;
+  if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); viewer = t.dataset.view; render(); }
+});
 document.addEventListener('pointerdown', e => {
   if (searchOpen && !e.target.closest('.searchwrap') && !e.target.closest('#searchbtn')) closeSearch();
 });
@@ -788,6 +816,30 @@ async function openEditMeta(i) {
   i.updatedAt = new Date().toISOString();
   await store.upsert('items', i);
   render();
+}
+
+async function runIntegrity() {
+  const Imp = P()?.Importer;
+  const box = document.getElementById('intout');
+  if (!Imp || !box) return;
+  box.innerHTML = '<p class="muted">Ελέγχω…</p>';
+  const disk = (await Imp.listFiles()).files || [];
+  const refs = new Set();
+  const problems = [];
+  for (const i of store.live('items').filter(x => x.filePath)) {
+    refs.add(i.filePath);
+    if (i.thumbPath) refs.add(i.thumbPath);
+    if (!i.sha256) continue;
+    try {
+      const r = await Imp.hashFile({ path: i.filePath });
+      if (r.sha !== i.sha256) problems.push('ΑΛΛΟΙΩΜΕΝΟ: ' + cleanTitle(i));
+    } catch { problems.push('ΛΕΙΠΕΙ: ' + cleanTitle(i)); }
+  }
+  const orphans = disk.filter(p => !refs.has(p) && !p.endsWith('.jpg') && p.indexOf('.part-') < 0);
+  box.innerHTML = '<div class="linkres"><code>' +
+    (problems.length ? problems.map(esc).join('<br>') : 'Όλα τα αρχεία ταιριάζουν με τα SHA-256 τους.') + '</code>' +
+    '<p class="muted">Ορφανά στον δίσκο: ' + orphans.length + '</p>' +
+    (orphans.length ? '<code>' + orphans.map(p => esc(p.split('/').pop())).join('<br>') + '</code>' : '') + '</div>';
 }
 
 function runLinkTool() {
@@ -992,7 +1044,13 @@ async function exportMedia(move, cid) {
 
 async function exportBackup() {
   try {
-    const json = await sealBackup(store.exportData());
+    let json = await sealBackup(store.exportData());
+    const encOn = document.getElementById('encchk');
+    if (encOn && encOn.checked) {
+      const pass = (document.getElementById('encpass') || {}).value || '';
+      if (!pass) { alert('Βάλε κωδικό για την κρυπτογράφηση.'); return; }
+      json = await encryptBackup(json, pass);
+    }
     const name = 'intranet-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     const pl = P();
     if (window.Capacitor?.isNativePlatform?.() && pl?.Filesystem && pl?.Share) {
@@ -1014,7 +1072,14 @@ function importBackup() {
     const f = inp.files && inp.files[0];
     if (!f) return;
     try {
-      const data = await openBackup(await f.text());
+      let text = await f.text();
+      let probe = null; try { probe = JSON.parse(text); } catch {}
+      if (probe && probe.enc) {
+        const r = await ask('<h2>Κρυπτογραφημένο αντίγραφο</h2><input type="text" id="bp" placeholder="κωδικός"><div class="row"><button class="btn" data-v="ok">Άνοιγμα</button><button class="btn" data-v="">Άκυρο</button></div>');
+        if (r.v !== 'ok') return;
+        text = await decryptBackup(text, String(r.fields.bp || ''));
+      }
+      const data = await openBackup(text);
       if (!Array.isArray(data.links) || !data.links.length) data.links = store.data.links;
       if (!Array.isArray(data.collections) || !data.collections.length) data.collections = store.data.collections;
       await store.replaceAll(data, 'import');
@@ -1027,33 +1092,39 @@ function importBackup() {
 async function migratePosters() {
   const Imp = P()?.Importer;
   if (!Imp) return;
-  let changed = false;
-  for (const i of store.live('items').filter(x => x.kind === 'video' && x.filePath && !x.thumbPath)) {
-    try {
-      const r = await Imp.makePoster({ path: i.filePath });
-      i.thumbPath = r.poster || '';
-      i.updatedAt = new Date().toISOString();
-      await store.upsert('items', i);
-      changed = true;
-    } catch {}
+  const todo = store.live('items').filter(x => x.kind === 'video' && x.filePath && !x.thumbPath);
+  for (let i = 0; i < todo.length; i += 4) {
+    if (document.hidden) return;
+    for (const it of todo.slice(i, i + 4)) {
+      try {
+        const r = await Imp.makePoster({ path: it.filePath });
+        it.thumbPath = r.poster || '';
+        it.updatedAt = new Date().toISOString();
+        await store.upsert('items', it);
+      } catch {}
+    }
+    if (currentId || colId) render();
+    await new Promise(r => setTimeout(r, 250));
   }
-  if (changed && currentId) render();
 }
 setTimeout(migratePosters, 400);
 async function migrateOcr() {
   const O = P()?.Ocr;
   if (!O) return;
-  let changed = false;
-  for (const i of store.live('items').filter(x => x.kind === 'image' && x.filePath && !x.ocrText)) {
-    const txt = await ocrItem(i);
-    if (txt === null) continue;
-    i.ocrText = txt;
-    await attachOcrLink(i);
-    i.updatedAt = new Date().toISOString();
-    await store.upsert('items', i);
-    changed = true;
+  const todo = store.live('items').filter(x => x.kind === 'image' && x.filePath && !x.ocrText);
+  for (let i = 0; i < todo.length; i += 3) {
+    if (document.hidden) return;
+    for (const it of todo.slice(i, i + 3)) {
+      const txt = await ocrItem(it);
+      if (txt === null) continue;
+      it.ocrText = txt;
+      await attachOcrLink(it);
+      it.updatedAt = new Date().toISOString();
+      await store.upsert('items', it);
+    }
+    await new Promise(r => setTimeout(r, 250));
   }
-  if (changed) render();
+  render();
 }
 setTimeout(migrateOcr, 900);
 

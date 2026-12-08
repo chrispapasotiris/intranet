@@ -327,6 +327,46 @@ public class ImporterPlugin extends Plugin {
     } catch (Exception e) { call.reject(e.getMessage()); }
   }
 
+  @PluginMethod
+  public void hashFile(PluginCall call) {
+    new Thread(() -> {
+      try {
+        File f = new File(call.getString("path"));
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        InputStream in = new FileInputStream(f);
+        byte[] buf = new byte[1024 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        in.close();
+        JSObject o = new JSObject();
+        o.put("sha", hex(md.digest()));
+        call.resolve(o);
+      } catch (Exception e) { call.reject(e.getMessage() == null ? "missing" : e.getMessage()); }
+    }).start();
+  }
+
+  @PluginMethod
+  public void listFiles(PluginCall call) {
+    JSArray out = new JSArray();
+    File base = getContext().getExternalFilesDir(null);
+    for (String d : new String[]{"media", "videos"}) {
+      File dir = new File(base, d);
+      if (dir.isDirectory()) walkFiles(dir, out);
+    }
+    JSObject o = new JSObject();
+    o.put("files", out);
+    call.resolve(o);
+  }
+
+  private void walkFiles(File dir, JSArray out) {
+    File[] fs = dir.listFiles();
+    if (fs == null) return;
+    for (File f : fs) {
+      if (f.isDirectory()) walkFiles(f, out);
+      else out.put(f.getAbsolutePath());
+    }
+  }
+
   private static String hex(byte[] b) {
     StringBuilder s = new StringBuilder();
     for (byte x : b) s.append(String.format("%02x", x));
