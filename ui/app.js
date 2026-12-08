@@ -50,7 +50,6 @@ for (const i of store.data.items) {
   if (typeof i.seenAt !== 'string') { i.seenAt = ''; ch = true; }
   if (!Array.isArray(i.collectionIds)) { i.collectionIds = []; ch = true; }
   if (typeof i.ocrText !== 'string') { i.ocrText = ''; ch = true; }
-  if (typeof i.ocrText !== 'string') { i.ocrText = ''; ch = true; }
   if (ch) { i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
 }
 for (const c of store.data.creators) {
@@ -791,49 +790,6 @@ async function openEditMeta(i) {
   render();
 }
 
-async function ocrItem(i) {
-  const O = P()?.Ocr;
-  if (!O || !i.filePath) return null;
-  try { const r = await O.ocrFile({ path: i.filePath }); return String(r.text || ''); } catch { return null; }
-}
-async function attachOcrLink(i) {
-  if (i.url || !i.sha256) return false;
-  const u = extractUrl(i.ocrText || '');
-  if (!u) return false;
-  try {
-    const c = canonicalize(u);
-    await store.setLink(i.sha256, c.url, c.raw);
-    i.url = c.url; i.rawUrl = c.raw;
-    return true;
-  } catch { return false; }
-}
-async function openEditMeta(i) {
-  const r = await ask('<h2>Σημείωση & tags</h2>' +
-    '<textarea id="nt" rows="4" placeholder="Τι κρατάς από αυτό…">' + esc(i.notes || '') + '</textarea>' +
-    '<input type="text" id="tg" placeholder="tags, χωρισμένα με κόμμα" value="' + esc((i.tags || []).join(', ')) + '">' +
-    '<label class="check"><input type="checkbox" id="unseen"' + (i.seenAt ? '' : ' checked') + '> Σημείωση ως αθέατο</label>' +
-    (i.kind === 'image'
-      ? (i.ocrText ? '<div class="linkres"><code style="white-space:pre-wrap">' + esc(i.ocrText.slice(0, 600)) + '</code></div>'
-                   : '<p class="muted">Δεν έχει σαρωθεί κείμενο ακόμα.</p>') +
-        '<div class="row"><button class="btn small" data-v="rescan">Επανασάρωση OCR</button></div>'
-      : '') +
-    '<div class="row"><button class="btn" data-v="ok">Αποθήκευση</button><button class="btn" data-v="">Άκυρο</button></div>');
-  if (r.v === 'rescan') {
-    const txt = await ocrItem(i);
-    if (txt !== null) { i.ocrText = txt; await attachOcrLink(i); await store.upsert('items', i); }
-    render();
-    openEditMeta(i);
-    return;
-  }
-  if (r.v !== 'ok') return;
-  i.notes = String(r.fields.nt || '').slice(0, 2000);
-  i.tags = parseTags(r.fields.tg);
-  i.seenAt = r.fields.unseen ? '' : (i.seenAt || new Date().toISOString());
-  i.updatedAt = new Date().toISOString();
-  await store.upsert('items', i);
-  render();
-}
-
 function runLinkTool() {
   const inp = document.getElementById('linkin');
   const box = document.getElementById('linkout');
@@ -1095,22 +1051,7 @@ async function migrateOcr() {
   if (changed) render();
 }
 setTimeout(migrateOcr, 900);
-async function migrateOcr() {
-  const O = P()?.Ocr;
-  if (!O) return;
-  let changed = false;
-  for (const i of store.live('items').filter(x => x.kind === 'image' && x.filePath && !x.ocrText)) {
-    const txt = await ocrItem(i);
-    if (txt === null) continue;
-    i.ocrText = txt;
-    await attachOcrLink(i);
-    i.updatedAt = new Date().toISOString();
-    await store.upsert('items', i);
-    changed = true;
-  }
-  if (changed) render();
-}
-setTimeout(migrateOcr, 900);
+
 async function consumeShare() {
   const S = P()?.ShareIn;
   if (!S) return;
