@@ -1,5 +1,6 @@
 package app.intranet.mobile;
 
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -20,6 +21,8 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle savedInstanceState) {
     registerPlugin(ImporterPlugin.class);
     registerPlugin(ExporterPlugin.class);
+    registerPlugin(ShareInPlugin.class);
+    ShareInPlugin.pending = getIntent();
     super.onCreate(savedInstanceState);
     bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
     density = getResources().getDisplayMetrics().density;
@@ -45,6 +48,13 @@ public class MainActivity extends BridgeActivity {
         ViewCompat.requestApplyInsets(decor);
       }
     });
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    ShareInPlugin.pending = intent;
   }
 
   private void applyInsets(int t, int b, int l, int r) {

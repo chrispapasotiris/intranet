@@ -8,6 +8,7 @@ import { classify } from './core/classify.js';
 import { canonicalize } from './core/urls.js';
 import { loadPrefs, savePrefs } from './core/prefs.js';
 import { itemMatches, parseTags } from './core/search.js';
+import { extractUrl } from './core/share.js';
 import { makeQueue } from './core/queue.js';
 import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, hexRgb } from './core/theme.js';
 
@@ -869,14 +870,16 @@ async function moveCreator() {
   undoSnap = snap.id; currentId = null; resetFeed(); render();
 }
 
-async function startImport(folder) {
+async function startImport(folder, prefiles) {
   if (busy) return;
   const Imp = P()?.Importer;
   if (!Imp) { alert('Η εισαγωγή απαιτεί το native build στο κινητό.'); return; }
   busy = true;
   try {
     let files, folderName = '';
-    if (folder) {
+    if (prefiles && prefiles.length) {
+      files = prefiles;
+    } else if (folder) {
       const t = await Imp.pickFolder();
       folderName = (t.name || '').split(':').pop().split('/').filter(Boolean).pop() || '';
       files = (await Imp.listFolder({ treeUri: t.treeUri })).files;
@@ -1004,5 +1007,39 @@ async function migratePosters() {
   if (changed && currentId) render();
 }
 setTimeout(migratePosters, 400);
+async function consumeShare() {
+  const S = P()?.ShareIn;
+  if (!S) return;
+  let r;
+  try { r = await S.getShare(); } catch { return; }
+  if (r.files && r.files.length) { startImport(false, r.files); return; }
+  if (r.texts && r.texts.length) {
+    const url = extractUrl(r.texts.join('\n'));
+    if (!url) { alert('Το κοινόχρηστο κείμενο δεν περιέχει σύνδεσμο.'); return; }
+    let clean;
+    try { clean = canonicalize(url); } catch (e) { alert(e.message); return; }
+    const existing = store.live('creators').map(c => c.username);
+    const a = await ask('<h2>Κοινόχρηστος σύνδεσμος</h2>' +
+      '<div class="linkres"><code>' + esc(clean.url) + '</code></div>' +
+      '<input type="text" id="sc" placeholder="δημιουργός (προαιρετικά)" list="scl">' +
+      '<datalist id="scl">' + existing.map(u => '<option value="' + esc(u) + '">').join('') + '</datalist>' +
+      '<div class="row"><button class="btn" data-v="ok">Αποθήκευση</button><button class="btn" data-v="">Άκυρο</button></div>');
+    if (a.v !== 'ok') return;
+    const nm = String(a.fields.sc || '').trim();
+    let c = nm ? store.live('creators').find(x => x.username === nm) : null;
+    if (nm && !c) c = await store.upsert('creators', createCreator({ username: nm }));
+    await store.upsert('items', createItem({
+      kind: 'link', url: clean.url, rawUrl: clean.raw,
+      title: clean.url.replace(/^https?:\/\//, '').slice(0, 120),
+      creatorId: c ? c.id : null, status: 'linked'
+    }));
+    render();
+  }
+}
+setTimeout(consumeShare, 600);
+const AppP = P()?.App;
+if (AppP && AppP.addListener) AppP.addListener('resume', () => consumeShare());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) consumeShare(); });
+
 
 render();
