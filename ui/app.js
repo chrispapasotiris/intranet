@@ -36,7 +36,7 @@ for (const c of store.data.creators) {
 let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
-const openCab = { add: false, media: false, cats: false, prefs: true, repo: false };
+const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false };
 const cursors = new Map();
 let bag = [];
 let feedIO = null, activeIO = null, mo = null, spaceIO = null;
@@ -73,7 +73,7 @@ function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.fl
 function matches(c) {
   if (catFilter && c.categoryId !== catFilter) return false;
   if (!query) return true;
-  return c.username.toLowerCase().includes(query.toLowerCase());
+  return c.username.toLowerCase().includes(query.trim().toLowerCase());
 }
 function feedCreators() {
   return currentId ? [creator(currentId)].filter(Boolean) : store.live('creators').filter(matches);
@@ -113,7 +113,7 @@ function render() {
   feedIO = activeIO = mo = spaceIO = null;
   const cur = creator(currentId);
   const cats = store.live('categories');
-  const sugg = store.live('creators').filter(matches).slice(0, 8);
+  const sugg = query.trim() ? store.live('creators').filter(matches).slice(0, 8) : [];
   app.innerHTML =
     '<div class="head"><div class="topbar">' +
     (cur ? '<button class="icon-btn" id="homebtn" aria-label="Κεντρική ροή">' + ICON_BACK + '</button>' : '') +
@@ -122,7 +122,7 @@ function render() {
       ? '<div class="searchwrap"><input id="q" type="text" placeholder="Όνομα δημιουργού…" value="' + esc(query) + '" autocomplete="off">' +
         '<div class="suggest">' + (sugg.length
           ? sugg.map(c => '<button data-open="' + c.id + '">' + esc(c.username) + (catName(c.categoryId) ? ' <span class="muted">· ' + esc(catName(c.categoryId)) + '</span>' : '') + '</button>').join('')
-          : '<div class="muted">Κανένας δημιουργός ταιριάζει.</div>') + '</div></div>'
+          : '<div class="muted">' + (query.trim() ? 'Κανένας δημιουργός ταιριάζει.' : 'Πληκτρολόγησε για προτάσεις.') + '</div>') + '</div></div>'
       : '<div class="brand" id="brand">Intranet</div>') +
     '<button class="icon-btn" id="searchbtn" aria-label="Αναζήτηση">' + ICON_SEARCH + '</button>' +
     '<button class="icon-btn' + (feedKind === 'video' ? ' on' : '') + '" id="modevideo" aria-label="Βίντεο">' + ICON_FILM + '</button>' +
@@ -155,6 +155,10 @@ function render() {
       '<label class="check"><input type="checkbox" id="move"' + (moveEnabled ? ' checked' : '') + '> Μεταφορά — διαγραφή πηγής μετά την εισαγωγή</label>' +
       '<div class="bar" id="bar" hidden><span id="fill"></span></div><p class="muted" id="prog"></p>' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
+    cabinet('link', 'Καθαρισμός συνδέσμου',
+      '<input type="text" id="linkin" placeholder="https://…">' +
+      '<div class="row"><button class="btn" id="linkgo">Φιλτράρισμα</button></div>' +
+      '<div id="linkout"></div>') +
     cabinet('repo', 'Αποθετήριο',
       '<div class="catlist">' + store.live('creators').map(c => '<button data-open="' + c.id + '">' + esc(c.username) + '<span class="muted">' + store.live('items').filter(i => i.creatorId === c.id).length + ' αρχεία</span></button>').join('') + '</div>') +
     cabinet('cats', 'Κατηγορίες',
@@ -446,6 +450,8 @@ function wire() {
     try { await store.upsert('categories', createCategory({ name: v })); render(); }
     catch (e) { alert(e.message); }
   });
+  on('linkgo', 'onclick', runLinkTool);
+  on('linkin', 'onkeydown', e => { if (e.key === 'Enter') runLinkTool(); });
   on('pickv', 'onclick', () => startImport(false));
   on('pickf', 'onclick', () => startImport(true));
   on('move', 'onchange', e => { moveEnabled = e.target.checked; });
@@ -459,6 +465,43 @@ document.addEventListener('pointerdown', e => {
   if (searchOpen && !e.target.closest('.searchwrap') && !e.target.closest('#searchbtn')) closeSearch();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSearch(); });
+
+function runLinkTool() {
+  const inp = document.getElementById('linkin');
+  const box = document.getElementById('linkout');
+  if (!inp || !box) return;
+  const raw = inp.value.trim();
+  if (!raw) { box.innerHTML = '<p class="muted">Βάλε έναν σύνδεσμο.</p>'; return; }
+  try {
+    const r = canonicalize(raw);
+    box.innerHTML = '<div class="linkres"><code>' + esc(r.url) + '</code>' +
+      '<p class="muted">' + (r.shortener ? 'Shortener: κρατήθηκε ως έχει· η επίλυση θέλει δίκτυο.' : (r.changed ? 'Αφαιρέθηκαν tracking και περιττές παράμετροι.' : 'Ήδη καθαρός.')) + '</p>' +
+      '<div class="row"><button class="btn small" data-copylink="' + esc(r.url) + '">Αντιγραφή</button>' +
+      '<button class="btn small warn" data-sharelink="' + esc(r.url) + '">Share</button></div></div>';
+  } catch (e) {
+    box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>';
+  }
+}
+
+document.addEventListener('click', async e => {
+  const c = e.target.closest('[data-copylink]');
+  const sh = e.target.closest('[data-sharelink]');
+  if (c) {
+    try {
+      await navigator.clipboard.writeText(c.dataset.copylink);
+      c.textContent = 'Αντιγράφηκε';
+      setTimeout(() => { c.textContent = 'Αντιγραφή'; }, 1500);
+    } catch { alert(c.dataset.copylink); }
+  } else if (sh) {
+    const url = sh.dataset.sharelink;
+    const pl = P();
+    try {
+      if (pl?.Share) await pl.Share.share({ url, dialogTitle: 'Share συνδέσμου' });
+      else if (navigator.share) await navigator.share({ url });
+      else { await navigator.clipboard.writeText(url); alert('Αντιγράφηκε.'); }
+    } catch {}
+  }
+});
 
 function say(m) { const el = document.getElementById('prog'); if (el) el.textContent = m; }
 function progress(percent, label) {
@@ -605,8 +648,12 @@ async function exportMedia(move, cid) {
     finally { await listen.remove(); }
     if (move) for (const v of media) { await Imp.deleteLibraryFile({ path: v.filePath }); await store.delete('items', v.id); }
     progress2(100, 'Τέλος: ' + res.files.length + ' αρχεία ' + (move ? 'μεταφέρθηκαν.' : 'αντιγράφηκαν.'));
-    resetFeed();
-    if (move) goHub(); else render();
+    if (move) {
+      catFilter = null;
+      const left = store.live('items').filter(i => isMedia(i) && i.filePath);
+      if (!left.some(i => i.kind === feedKind) && left.length) feedKind = left[0].kind;
+      goHub();
+    } else render();
   } catch (e) { alert('Σφάλμα εξαγωγής: ' + (e.message || e)); }
   finally { busy = false; }
 }

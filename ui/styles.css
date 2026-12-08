@@ -214,3 +214,5 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
 :root[data-theme="light"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
 :root[data-theme="dark"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
 :root[data-theme="light"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
+.linkres { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); }
+.linkres code { display: block; word-break: break-all; font-family: ui-monospace, monospace; font-size: .8rem; color: var(--accent-hi); }
