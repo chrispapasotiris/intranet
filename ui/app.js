@@ -36,7 +36,7 @@ for (const c of store.data.creators) {
 let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
-const openCab = { add: false, media: false, cats: false, prefs: true };
+const openCab = { add: false, media: false, cats: false, prefs: true, repo: false };
 const cursors = new Map();
 let bag = [];
 let feedIO = null, activeIO = null, mo = null, spaceIO = null;
@@ -155,6 +155,8 @@ function render() {
       '<label class="check"><input type="checkbox" id="move"' + (moveEnabled ? ' checked' : '') + '> Μεταφορά — διαγραφή πηγής μετά την εισαγωγή</label>' +
       '<div class="bar" id="bar" hidden><span id="fill"></span></div><p class="muted" id="prog"></p>' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
+    cabinet('repo', 'Αποθετήριο',
+      '<div class="catlist">' + store.live('creators').map(c => '<button data-open="' + c.id + '">' + esc(c.username) + '<span class="muted">' + store.live('items').filter(i => i.creatorId === c.id).length + ' αρχεία</span></button>').join('') + '</div>') +
     cabinet('cats', 'Κατηγορίες',
       '<input type="text" id="newcat" placeholder="όνομα κατηγορίας">' +
       '<div class="row"><button class="btn" id="addcat">Δημιουργία</button></div>' +
@@ -186,8 +188,7 @@ function hubView() {
   if (!any) return '<div class="empty"><p>' + (feedKind === 'fav'
     ? 'Κανένα αγαπημένο ακόμα. Πάτα το αστεράκι πάνω δεξιά σε ό,τι θεωρείς χρήσιμο.'
     : 'Δεν υπάρχει περιεχόμενο για προβολή.<br>Πρόσθεσε δημιουργό και media από το μενού.') + '</p>' +
-    (feedKind !== 'fav' ? '<div class="creatorchips">' + store.live('creators').filter(matches).map(c => '<button class="btn small" data-open="' + c.id + '">' + esc(c.username) + '</button>').join('') + '</div>' : '') +
-    '</div>';
+        '</div>';
   if (feedKind === 'image') return '<div class="hfeed" id="feed"></div>' +
     '<button class="hnav prev" id="hprev" aria-label="Προηγούμενη">‹</button>' +
     '<button class="hnav next" id="hnext" aria-label="Επόμενη">›</button>';
@@ -306,8 +307,7 @@ function bindSlots() {
         await store.setLink(i.sha256, r.url, r.raw);
         i.url = r.url; i.rawUrl = r.raw; i.updatedAt = new Date().toISOString();
         await store.upsert('items', i);
-        b.outerHTML = linkBar(i);
-        bindSlots();
+        render();
       } catch (err) { alert(err.message); }
     };
   });

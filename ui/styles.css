@@ -208,3 +208,9 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
   --text: #e8e8e8; --muted: #9a9a9a;
   --accent: #04A4C0; --accent-hi: #04A4C0; --accent2: #e0a458; --danger: #c65b4e;
 }
+:root[data-theme="dark"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
+:root[data-theme="light"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
+:root[data-theme="dark"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
+:root[data-theme="light"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
+:root[data-theme="dark"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
+:root[data-theme="light"] { --accent: #04A4C0; --accent-hi: #04A4C0; }
