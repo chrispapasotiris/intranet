@@ -12,6 +12,13 @@ const app = document.getElementById('app');
 const adapter = ('indexedDB' in globalThis) ? idbAdapter() : memoryAdapter();
 const store = await new Store(adapter).load();
 let prefs = loadPrefs();
+function applyTheme() {
+  const t = prefs.theme === 'auto'
+    ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+    : (prefs.theme || 'dark');
+  document.documentElement.dataset.theme = t;
+}
+applyTheme();
 
 for (const i of store.data.items) {
   if (i.kind === 'link' || !i.filePath) continue;
@@ -133,6 +140,7 @@ function render() {
     (drawerOpen ? '<div class="scrim" id="scrim"></div>' : '') +
     '<div class="drawer' + (drawerOpen ? ' open' : '') + '" id="drawer">' +
     cabinet('prefs', 'Ρυθμίσεις',
+      '<div class="row"><span class="muted">Θέμα</span><select id="theme"><option value="dark">Σκοτεινό (σταχτί)</option><option value="light">Φωτεινό</option><option value="auto">Αυτόματο</option></select></div>' +
       '<label class="check"><input type="checkbox" id="autoplay"' + (prefs.autoplay ? ' checked' : '') + '> Αυτόματη αναπαραγωγή βίντεο</label>') +
     cabinet('add', 'Προσθήκη δημιουργού',
       '<input type="text" id="newc" placeholder="username">' +
@@ -303,13 +311,15 @@ function bindSlots() {
 }
 
 function tileHTML(i) {
-  const star = '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>';
   const media = i.kind === 'image'
     ? '<img class="th" data-src="' + esc(conv(i.filePath)) + '" alt="">'
     : '<video class="th" muted playsinline preload="metadata" data-src="' + esc(conv(i.filePath)) + '#t=0.5"></video>' +
       '<span class="dur">' + fmtDur(i.durationMs) + '</span>';
-  return '<button class="gtile" data-view="' + i.id + '">' + media + star +
-    '<span class="gcap">' + esc(cleanTitle(i)) + '</span></button>';
+  return '<figure class="gcell">' +
+    '<div class="gmedia" data-view="' + i.id + '" role="button" tabindex="0">' + media +
+    '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
+    '</div>' +
+    '<figcaption class="gname">' + esc(cleanTitle(i)) + '</figcaption></figure>';
 }
 
 function creatorSpace(c) {
@@ -333,10 +343,17 @@ function mountSpace() {
     if (!e.isIntersecting) return;
     const el = e.target;
     const src = el.dataset.src;
-    if (src) { el.src = src; delete el.dataset.src; if (el.tagName === 'VIDEO') el.load().catch?.(() => {}); }
+    if (src) { el.src = src; delete el.dataset.src; if (el.tagName === 'VIDEO') el.load(); }
     spaceIO.unobserve(el);
   }), { root: space, rootMargin: '300px' });
-  space.querySelectorAll('[data-src]').forEach(el => spaceIO.observe(el));
+  space.querySelectorAll('[data-src]').forEach(el => {
+    el.addEventListener('error', () => {
+      el.classList.add('broken');
+      const box = el.closest('.gmedia');
+      if (box) box.classList.add('noimg');
+    }, { once: true });
+    spaceIO.observe(el);
+  });
 }
 
 function catPanelView() {
@@ -393,6 +410,8 @@ function wire() {
   on('delcreator', 'onclick', deleteCreator);
   on('movecreator', 'onclick', moveCreator);
   on('autoplay', 'onchange', e => { prefs = savePrefs({ autoplay: e.target.checked }); });
+  const th = document.getElementById('theme'); if (th) th.value = prefs.theme || 'dark';
+  on('theme', 'onchange', e => { prefs = savePrefs({ theme: e.target.value }); applyTheme(); render(); });
   document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
   document.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { creatorTab = b.dataset.ctab; render(); });
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; creatorTab = 'video'; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
@@ -412,7 +431,7 @@ function wire() {
       const c = await store.upsert('creators', createCreator({ username: v }));
       const Imp = P()?.Importer;
       if (Imp) await Imp.ensureCreatorDir({ username: v }).catch(() => {});
-      currentId = c.id; drawerOpen = false; searchOpen = false; query = ''; resetFeed(); render();
+      drawerOpen = false; searchOpen = false; query = ''; resetFeed(); render();
     } catch (e) { alert(e.message); }
   });
   on('addcat', 'onclick', async () => {
@@ -503,7 +522,7 @@ async function moveCreator() {
     i.creatorId = target.id; i.filePath = placed.path; i.updatedAt = new Date().toISOString();
     await store.upsert('items', i);
   }
-  undoSnap = snap.id; currentId = target.id; resetFeed(); render();
+  undoSnap = snap.id; currentId = null; resetFeed(); render();
 }
 
 async function startImport(folder) {
@@ -557,7 +576,7 @@ async function startImport(folder) {
       }
       if (moveEnabled) await Imp.deleteSource({ uri: s.uri }).catch(() => {});
     }
-    currentId = c.id; drawerOpen = false; searchOpen = false; query = ''; resetFeed();
+    drawerOpen = false; searchOpen = false; query = ''; resetFeed();
     progress(100, 'Τέλος: ' + committed + ' νέα, ' + replaced + ' αντικαταστάσεις, ' + skipped + ' διατηρήθηκαν.');
     render();
   } catch (e) { alert('Σφάλμα εισαγωγής: ' + (e.message || e)); }
