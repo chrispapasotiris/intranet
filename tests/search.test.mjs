@@ -19,3 +19,9 @@ test('parseTags: trim, lowercase, dedupe, όριο 12', () => {
   assert.deepEqual(parseTags(' A, a , B ,, c '), ['a', 'b', 'c']);
   assert.equal(parseTags(Array.from({ length: 20 }, (_, i) => 't' + i).join(',')).length, 12);
 });
+
+test('το OCR κείμενο μετράει στην αναζήτηση', () => {
+  const i = { title: 'post', ocrText: 'GTIG AI Threat Tracker ollama 102k stars' };
+  assert.equal(itemMatches(i, 'threat tracker'), true);
+  assert.equal(itemMatches(i, 'ollama'), true);
+});

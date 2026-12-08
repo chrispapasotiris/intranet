@@ -73,6 +73,7 @@ export function createItem(input = {}) {
     thumbPath: optString(input.thumbPath, 512),
     seenAt: typeof input.seenAt === 'string' ? input.seenAt : '',
     collectionIds: Array.isArray(input.collectionIds) ? [...new Set(input.collectionIds)].slice(0, 40) : [],
+    ocrText: optString(input.ocrText, 8000),
     createdAt: input.createdAt || now,
     updatedAt: now
   });

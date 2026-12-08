@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(ImporterPlugin.class);
     registerPlugin(ExporterPlugin.class);
     registerPlugin(ShareInPlugin.class);
+    registerPlugin(OcrPlugin.class);
     ShareInPlugin.pending = getIntent();
     super.onCreate(savedInstanceState);
     bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);

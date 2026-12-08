@@ -2,7 +2,7 @@
 export function itemMatches(i, q) {
   const s = String(q || '').trim().toLowerCase();
   if (!s) return false;
-  const hay = [i.title, i.notes, (i.tags || []).join(' '), i.url, i.rawUrl].join(' ').toLowerCase();
+  const hay = [i.title, i.notes, (i.tags || []).join(' '), i.url, i.rawUrl, i.ocrText].join(' ').toLowerCase();
   return hay.includes(s);
 }
 export function parseTags(s) {
