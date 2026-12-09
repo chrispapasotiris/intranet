@@ -19,7 +19,8 @@ class FakeAudio {
 }
 const def = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
 def('window', w); def('document', w.document); def('navigator', w.navigator);
-def('localStorage', w.localStorage); def('matchMedia', w.matchMedia.bind(w));
+def('localStorage', w.localStorage);
+def('matchMedia', w.matchMedia ? w.matchMedia.bind(w) : (q => ({ matches: false, media: q, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })));
 def('getComputedStyle', w.getComputedStyle.bind(w)); def('scrollTo', () => {});
 def('HTMLElement', w.HTMLElement); def('Element', w.Element); def('Node', w.Node);
 def('Event', w.Event); def('CustomEvent', w.CustomEvent);
