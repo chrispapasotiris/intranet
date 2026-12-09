@@ -10,21 +10,92 @@ import { loadPrefs, savePrefs } from './core/prefs.js';
 import { itemMatches, parseTags } from './core/search.js';
 import { extractUrl } from './core/share.js';
 import { encryptBackup, decryptBackup } from './core/crypto.js';
+import { buildSharePayload } from './core/sharefeed.js';
+import { buildMusicRepo, musicList } from './core/musicrepo.js';
+import { sonesToPhon, phonToSones, compGains, allowedSeconds, weekKey } from './core/loudness.js';
 import { makeQueue } from './core/queue.js';
 import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, hexRgb } from './core/theme.js';
 
-const app = document.getElementById('app');
+let app = document.getElementById('app');
+const overlayRoot = document.createElement('div');
+overlayRoot.id = 'overlayroot';
+document.body.appendChild(overlayRoot);
 const adapter = ('indexedDB' in globalThis) ? idbAdapter() : memoryAdapter();
 const store = await new Store(adapter).load();
+let mutCount = 0, autoTimer = null;
+function bump() {
+  mutCount++;
+  const ab = prefs.autoBackup;
+  if (!ab || !ab.enabled || !ab.treeUri) return;
+  if (mutCount < Math.max(1, ab.every || 10)) return;
+  mutCount = 0;
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => { runAutoBackup(); runShareExport(); }, 1500);
+}
+for (const m of ['upsert', 'delete', 'replaceAll', 'setLink']) {
+  const orig = store[m].bind(store);
+  store[m] = async (...a) => { const r = await orig(...a); bump(); return r; };
+}
+function parseSource(val) {
+  const v = val || 'favorites';
+  if (v.indexOf('category:') === 0) { const id = v.slice(9); return { type: 'category', id, name: catName(id) }; }
+  if (v.indexOf('collection:') === 0) { const id = v.slice(11); return { type: 'collection', id, name: colName(id) }; }
+  return { type: 'favorites', id: null, name: 'Αγαπημένα' };
+}
+async function runShareExport() {
+  const br = prefs.bridge;
+  const E = P()?.Exporter;
+  if (!br || !br.enabled || !br.treeUri || !E) return;
+  try {
+    const payload = buildSharePayload(store.data, parseSource(br.sourceVal));
+    await E.saveToTree({ treeUri: br.treeUri, name: 'intranet-share.json', data: JSON.stringify(payload) });
+    prefs = savePrefs({ bridge: { ...br, lastAt: new Date().toISOString(), count: payload.items.length } });
+    const el = document.getElementById('br_stat');
+    if (el) el.textContent = 'Τελευταίο: ' + prefs.bridge.lastAt.slice(0, 16).replace('T', ' ') + ' · ' + prefs.bridge.count + ' αντικείμενα';
+  } catch (e) {
+    const el = document.getElementById('br_stat');
+    if (el) el.textContent = 'Αποτυχία share export: ' + (e.message || e);
+  }
+}
+async function consumeDeepLink() {
+  const B = P()?.LinkBridge;
+  if (!B) return;
+  let r; try { r = await B.getDeepLink(); } catch { return; }
+  if (r && r.id && store.data.items.some(x => x.id === r.id)) { viewer = r.id; render(); }
+}
+setTimeout(consumeDeepLink, 700);
+
+async function runAutoBackup() {
+  const ab = prefs.autoBackup;
+  const E = P()?.Exporter;
+  if (!ab || !ab.enabled || !ab.treeUri || !E) return;
+  try {
+    let json = await sealBackup(store.exportData());
+    if (ab.pass) json = await encryptBackup(json, ab.pass);
+    await E.saveToTree({ treeUri: ab.treeUri, name: 'intranet-auto.json', data: json });
+    prefs = savePrefs({ autoBackup: { ...ab, lastAt: new Date().toISOString() } });
+    const el = document.getElementById('autostat');
+    if (el) el.textContent = 'Τελευταίο αυτόματο: ' + prefs.autoBackup.lastAt.slice(0, 16).replace('T', ' ');
+  } catch (e) {
+    const el = document.getElementById('autostat');
+    if (el) el.textContent = 'Αποτυχία αυτόματου backup: ' + (e.message || e);
+  }
+}
 let prefs = loadPrefs();
+let world = 'visual', mTab = 'artists', mSel = null, mReturn = null;
+const MUSIC_CHANNELS = {
+  dark: { primary: '#141019', secondary: '#f2ecf7', tertiary: '#c2499f', emissive: '#ffb454' },
+  light: { primary: '#f6f1f7', secondary: '#241a2b', tertiary: '#a03a8a', emissive: '#b26a1f' }
+};
 function themeMode() {
   return prefs.theme === 'auto'
     ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
     : (prefs.theme || 'dark');
 }
 function channelsFor(mode) {
-  const stored = (prefs.channels || {})[mode] || {};
-  return { ...DEFAULT_CHANNELS[mode], ...stored };
+  const bank = world === 'music' ? (prefs.musicChannels || {}) : (prefs.channels || {});
+  const defs = world === 'music' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
+  return { ...defs, ...(bank[mode] || {}) };
 }
 function applyTheme() {
   const mode = themeMode();
@@ -51,6 +122,7 @@ for (const i of store.data.items) {
   if (typeof i.seenAt !== 'string') { i.seenAt = ''; ch = true; }
   if (!Array.isArray(i.collectionIds)) { i.collectionIds = []; ch = true; }
   if (typeof i.ocrText !== 'string') { i.ocrText = ''; ch = true; }
+  if (i.kind === 'audio' && i.filePath && i.coverPath !== i.filePath + '.cover.jpg') { i.coverPath = i.filePath + '.cover.jpg'; ch = true; }
   if (ch) { i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
 }
 for (const c of store.data.creators) {
@@ -65,7 +137,7 @@ let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
 let queue = [], queuePos = 0, hubOnlyUnseen = true, colId = null;
-const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false, later: false, colors: false, integ: false, hist: false };
+const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false, later: false, colors: false, integ: false, hist: false, bridge: false };
 const cursors = new Map();
 let bag = [];
 let feedIO = null, activeIO = null, mo = null, spaceIO = null;
@@ -148,8 +220,9 @@ function render() {
   const cur = creator(currentId);
   const cats = store.live('categories');
   const sugg = query.trim() ? store.live('creators').filter(matches).slice(0, 8) : [];
-  const itemSugg = query.trim() ? store.live('items').filter(i => isMedia(i) && itemMatches(i, query)).slice(0, 6) : [];
-  app.innerHTML =
+  const itemSugg = query.trim() ? store.live('items').filter(i => isMedia(i) && itemMatches(i, query) && (world !== 'music' || i.kind === 'audio')).slice(0, 6) : [];
+  document.documentElement.dataset.world = world;
+  let __html =
     '<div class="head"><div class="topbar">' +
     ((cur || colId) ? '<button class="icon-btn" id="homebtn" aria-label="Κεντρική ροή">' + ICON_BACK + '</button>' : '') +
     '<button class="icon-btn" id="menu" aria-label="Μενού">' + ICON_MENU + '</button>' +
@@ -165,10 +238,12 @@ function render() {
     '<button class="icon-btn' + (feedKind === 'video' ? ' on' : '') + '" id="modevideo" aria-label="Βίντεο">' + ICON_FILM + '</button>' +
     '<button class="icon-btn' + (feedKind === 'image' ? ' on' : '') + '" id="modeimage" aria-label="Εικόνες">' + ICON_IMG + '</button>' +
     '<button class="icon-btn fav' + (feedKind === 'fav' ? ' on' : '') + '" id="modefav" aria-label="Αγαπημένα">' + ICON_STAR + (favCount() ? '<span class="badge" id="favbadge">' + favCount() + '</span>' : '') + '</button>' +
+    '<button class="icon-btn heart' + (mSel === 'favorites' ? ' on' : '') + '" id="mfav" aria-label="Αγαπημένα τραγούδια">' + ICON_HEART + '</button>' +
     '<button class="icon-btn" id="themebtn" aria-label="Εναλλαγή θέματος">' + (prefs.theme === 'light' ? ICON_MOON : ICON_SUN) + '</button>' +
     '</div></div>' +
     '<div class="filterrow">' +
-    '<button class="chip" id="catbtn">' + (catFilter ? esc(catName(catFilter) || 'Κατηγορία') : 'Κατηγορία') + '</button>' +
+    '<div class="worldseg">' + WORLDS.map(x => '<button class="wseg' + (world === x.id ? ' on' : '') + '" data-world="' + x.id + '">' + x.label + '</button>').join('') + '</div>' +
+    (world === 'visual' ? '<button class="chip" id="catbtn">' + (catFilter ? esc(catName(catFilter) || 'Κατηγορία') : 'Κατηγορία') + '</button>' : '') +
     ((!cur && !colId) ? '<button class="chip" id="seentgl">' + (hubOnlyUnseen ? 'Αθέατα' : 'Όλα') + '</button>' : '') +
     (cur && cur.categoryId ? '<button class="chip amber" id="uncat" title="Αφαίρεση από κατηγορία">× ' + esc(catName(cur.categoryId)) + '</button>' : '') +
     (cur ? '<span class="who">' + esc(cur.username) + '</span><span class="sp">' +
@@ -180,10 +255,10 @@ function render() {
         (colId !== '__later' ? '<button class="btn small" id="colrename">Μετονομασία</button>' +
         '<button class="btn small danger" id="coldel">Διαγραφή</button>' : '') +
         '<button class="btn small" id="allbtn">Όλοι</button></span>'
-      : '<span class="muted" style="margin-left:auto">Όλοι οι δημιουργοί</span>') +
+      : world === 'music' ? '<span class="muted" style="margin-left:auto">' + esc(selLabel()) + '</span>' : '<span class="muted" style="margin-left:auto">Όλοι οι δημιουργοί</span>') +
     '</div>' +
 
-    (cur ? creatorSpace(cur) : colId ? collectionView() : '<main><div class="hub" id="hub">' + hubView() + '</div></main>') +
+    (world === 'music' ? musicWorld() : cur ? creatorSpace(cur) : colId ? collectionView() : '<main><div class="hub" id="hub">' + hubView() + '</div></main>') +
 
     (drawerOpen ? '<div class="scrim" id="scrim"></div>' : '') +
     '<div class="drawer' + (drawerOpen ? ' open' : '') + '" id="drawer">' +
@@ -200,12 +275,29 @@ function render() {
       '<label class="check"><input type="checkbox" id="encchk"> Κρυπτογράφηση αντιγράφου</label>' +
       '<input type="text" id="encpass" placeholder="κωδικός (για κρυπτογράφηση)">' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
+    (world === 'music' ? cabinet('mset', 'Ρυθμίσεις μουσικής', musicSettingsHTML()) + cabinet('mfix', 'Τακτοποίηση καλλιτεχνών', mergeHTML()) + cabinet('mexp', 'Εξαγωγή ήχων πίσω', exportAudioHTML()) : '') +
+    cabinet('bridge', 'Σύνδεση με ρυθμό',
+      '<label class="check"><input type="checkbox" id="br_en"' + (prefs.bridge && prefs.bridge.enabled ? ' checked' : '') + '> Ενεργή σύνδεση</label>' +
+      '<div class="row"><span class="muted">Πηγή</span><select id="br_src">' +
+      '<option value="favorites">Αγαπημένα</option>' +
+      store.live('categories').map(c => '<option value="category:' + c.id + '">Κατηγορία: ' + esc(c.name) + '</option>').join('') +
+      store.live('collections').map(c => '<option value="collection:' + c.id + '">Συλλογή: ' + esc(c.name) + '</option>').join('') +
+      '</select></div>' +
+      '<div class="row"><button class="btn small" id="br_pick">Φάκελος</button><button class="btn small" id="br_now">Εξαγωγή τώρα</button></div>' +
+      '<p class="muted" id="br_stat">' + (prefs.bridge && prefs.bridge.lastAt ? 'Τελευταίο: ' + esc(prefs.bridge.lastAt.slice(0, 16).replace('T', ' ')) + ' · ' + (prefs.bridge.count || 0) + ' αντικείμενα' : 'Ανενεργό.') + '</p>') +
+    cabinet('auto', 'Αυτόματο backup',
+      '<p class="muted" id="autostat">' + (prefs.autoBackup && prefs.autoBackup.lastAt ? 'Τελευταίο: ' + esc(prefs.autoBackup.lastAt.slice(0, 16).replace('T', ' ')) : 'Ανενεργό.') + '</p>' +
+      '<div class="row"><button class="btn small" id="autopick">Φάκελος προορισμού</button></div>' +
+      '<label class="check"><input type="checkbox" id="autoen"' + (prefs.autoBackup && prefs.autoBackup.enabled ? ' checked' : '') + '> Ενεργό</label>' +
+      '<input type="text" id="autopass" placeholder="κωδικός (προαιρετικά)" value="' + esc((prefs.autoBackup || {}).pass || '') + '">' +
+      '<div class="row"><span class="muted">Ανά</span><input type="number" id="autoevery" min="1" value="' + ((prefs.autoBackup || {}).every || 10) + '"><span class="muted">αλλαγές</span></div>') +
     cabinet('integ', 'Ακεραιότητα',
       '<div class="row"><button class="btn" id="intgo">Έλεγχος ακεραιότητας</button></div><div id="intout"></div>') +
     cabinet('hist', 'Ιστορικό',
+      '<p class="muted">Σημεία επαναφοράς: κάθε συγχώνευση, διαγραφή ή εισαγωγή backup αφήνει ένα στιγμιότυπο της βιβλιοθήκης. Πάτα ένα για να γυρίσεις σε εκείνη τη στιγμή — τα αρχεία στον δίσκο δεν αλλάζουν, μόνο η οργάνωση.</p>' +
       '<div class="catlist">' + store.snapshots.slice().sort((x, y) => y.at.localeCompare(x.at)).map(sn => '<button data-snaprestore="' + sn.id + '">' + esc(sn.reason) + ' · ' + esc(sn.at.slice(0, 16).replace('T', ' ')) + '<span class="muted">' + ((sn.data.items || []).filter(i => !i.deleted).length) + ' αντικ.</span></button>').join('') + '</div>') +
     cabinet('colors', 'Χρώματα',
-      '<p class="muted">Τέσσερα κανάλια, όπως στο Warframe. Ό,τι αλλάζει εδώ βάφει όλη την εφαρμογή.</p>' +
+      '<p class="muted">Τέσσερα κανάλια, όπως στο Warframe. Επεξεργάζεσαι την παλέτα του τρέχοντος κόσμου — η μουσική και τα βίντεο/εικόνες έχουν ανεξάρτητα χρώματα.</p>' +
       CHANNELS.map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary · πεδίο', secondary: 'Secondary · κείμενο', tertiary: 'Tertiary · τονισμός', emissive: 'Emissive · λάμψη' })[k] + '</span>' +
         '<input type="color" id="ch_' + k + '" value="' + channelsFor(themeMode())[k] + '">' +
         '<input type="text" id="hx_' + k + '" value="' + channelsFor(themeMode())[k] + '" maxlength="7" spellcheck="false"></div>').join('') +
@@ -221,7 +313,9 @@ function render() {
       '<div class="row"><button class="btn" id="linkgo">Φιλτράρισμα</button></div>' +
       '<div id="linkout"></div>') +
     cabinet('repo', 'Αποθετήριο',
-      '<div class="catlist">' + store.live('creators').map(c => '<button data-open="' + c.id + '">' + esc(c.username) + '<span class="muted">' + store.live('items').filter(i => i.creatorId === c.id).length + ' αρχεία</span></button>').join('') + '</div>') +
+      world === 'music'
+        ? '<div class="catlist">' + buildMusicRepo(store.data).artists.map(a => '<button data-mopen="artist:' + a.id + '">' + esc(a.name) + '<span class="muted">' + a.count + '</span></button>').join('') + '</div>'
+        : '<div class="catlist">' + store.live('creators').filter(c => store.live('items').some(i => i.creatorId === c.id && i.kind !== 'audio')).slice().sort((a, b) => a.username.localeCompare(b.username, 'el')).map(c => '<button data-open="' + c.id + '">' + esc(c.username) + '<span class="muted">' + store.live('items').filter(i => i.creatorId === c.id && i.kind !== 'audio').length + '</span></button>').join('') + '</div>') +
     cabinet('cats', 'Κατηγορίες',
       '<input type="text" id="newcat" placeholder="όνομα κατηγορίας">' +
       '<div class="row"><button class="btn" id="addcat">Δημιουργία</button></div>' +
@@ -229,8 +323,20 @@ function render() {
     '</div>' +
 
     (catPanel ? catPanelView() : '') +
-    (viewer ? viewerView() : '') +
+    (viewer ? viewerView() : '') + miniBarHTML() +
     (undoSnap ? '<div class="undoBar" id="undoBar"><span>Η ενέργεια καταγράφηκε.</span><button class="btn small warn" id="undo">Αναίρεση</button></div>' : '');
+  if (world === 'music') {
+    __html = __html
+      .replace(/<button class="chip" id="seentgl">[^<]*<\/button>/g, '')
+      .replace(/<button class="chip" id="catbtn">[^<]*<\/button>/g, '')
+      .replace(/<button class="chip amber" id="uncat">[^<]*<\/button>/g, '')
+      .replace(/<button class="chip" id="np_open">[^<]*<\/button>/g, '')
+      .replace(/<button class="chip" id="mrepo_open">[^<]*<\/button>/g, '')
+      .replace(/<span class="muted" style="margin-left:auto">[^<]*<\/span>/g, '');
+  }
+  const __cut = __html.indexOf('<div class="scrim"') >= 0 ? __html.indexOf('<div class="scrim"') : __html.indexOf('<div class="drawer');
+  app.innerHTML = __html.slice(0, __cut);
+  overlayRoot.innerHTML = __html.slice(__cut);
   wire();
   bindSlots();
   bindResume();
@@ -245,7 +351,9 @@ function render() {
   }
 }
 
+const VISUAL_CABS = ['add', 'cats', 'later', 'prefs'];
 function cabinet(key, title, body) {
+  if (world === 'music' && VISUAL_CABS.includes(key)) return '';
   return '<div class="cabinet"><button data-cab="' + key + '">' + title + '<span>' + (openCab[key] ? '−' : '+') + '</span></button>' +
     '<div class="body"' + (openCab[key] ? '' : ' hidden') + '>' + body + '</div></div>';
 }
@@ -261,7 +369,7 @@ function hubView() {
   if (feedKind === 'image') return '<div class="hfeed" id="feed"></div>' +
     '<button class="hnav prev" id="hprev" aria-label="Προηγούμενη">‹</button>' +
     '<button class="hnav next" id="hnext" aria-label="Επόμενη">›</button>';
-  return '<div class="feed" id="feed"></div>';
+  return '<div class="feed" id="feed"></div><div class="gtoast" id="feedtoast"></div>';
 }
 
 function linkBar(i) {
@@ -287,7 +395,7 @@ function slotHTML(i) {
 }
 
 function mountHub() {
-  if (currentId || colId) return;
+  if (currentId || colId || feedKind === 'audio') return;
   const feed = document.getElementById('feed');
   if (!feed) return;
   feed.addEventListener('scroll', () => { if (searchOpen) closeSearch(); }, { passive: true });
@@ -444,7 +552,9 @@ function bindSlots() {
 }
 
 function tileHTML(i) {
-  const media = i.kind === 'image'
+  const media = i.kind === 'audio'
+    ? (i.coverPath ? '<img class="th" data-src="' + esc(conv(i.coverPath)) + '" alt="">' : '<div class="th nonote">' + NOTE_SVG + '</div>') + '<span class="dur">' + fmtDur(i.durationMs) + '</span>'
+    : i.kind === 'image'
     ? '<img class="th" data-src="' + esc(conv(i.filePath)) + '" alt="">'
     : (i.thumbPath
       ? '<img class="th" data-src="' + esc(conv(i.thumbPath)) + '" alt="">'
@@ -464,6 +574,7 @@ function tileHTML(i) {
 function creatorSpace(c) {
   const vids = store.live('items').filter(i => i.creatorId === c.id && i.kind === 'video');
   const imgs = store.live('items').filter(i => i.creatorId === c.id && i.kind === 'image');
+  const auds = store.live('items').filter(i => i.creatorId === c.id && i.kind === 'audio');
   const list = creatorTab === 'video' ? vids : imgs;
   return '<main><div class="space" id="space">' +
     '<div class="spacetabs">' +
@@ -501,6 +612,7 @@ function collectionView() {
   const all = store.live('items').filter(i => inCol(i, colId) && i.filePath);
   const vids = all.filter(i => i.kind === 'video');
   const imgs = all.filter(i => i.kind === 'image');
+  const auds = all.filter(i => i.kind === 'audio');
   const list = creatorTab === 'video' ? vids : imgs;
   return '<main><div class="space" id="space">' +
     '<div class="spacetabs">' +
@@ -552,6 +664,24 @@ function viewerView() {
     '<button class="star vstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
     '<button class="icon-btn' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + i.id + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
     linkBar(i) + '</div></div>';
+}
+
+function bindHoldSpeed() {
+  document.querySelectorAll('.slot video:not([data-hold])').forEach(v => {
+    v.dataset.hold = '1';
+    let t = null, held = false, prev = 1, sx = 0, sy = 0;
+    const toast = document.getElementById('feedtoast');
+    const show = m => { if (!toast) return; toast.textContent = m; toast.classList.add('on'); clearTimeout(show._t); show._t = setTimeout(() => toast.classList.remove('on'), 600); };
+    v.addEventListener('pointerdown', e => {
+      sx = e.clientX; sy = e.clientY; held = false;
+      t = setTimeout(() => { held = true; prev = v.playbackRate; v.playbackRate = 2; show('2×'); }, 350);
+    });
+    const move = e => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 12) { clearTimeout(t); if (held) { v.playbackRate = prev; held = false; } } };
+    const up = () => { clearTimeout(t); if (held) { v.playbackRate = prev; held = false; } };
+    v.addEventListener('pointermove', move);
+    v.addEventListener('pointerup', up);
+    v.addEventListener('pointercancel', up);
+  });
 }
 
 function bindGestures() {
@@ -613,6 +743,8 @@ function bindResume() {
 }
 
 function wire() {
+  wirePlayer();
+  bindMusic();
   const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el[ev] = fn; };
   on('menu', 'onclick', () => { drawerOpen = !drawerOpen; render(); });
   on('scrim', 'onclick', () => { drawerOpen = false; render(); });
@@ -625,6 +757,28 @@ function wire() {
   on('qrestart', 'onclick', () => { hubOnlyUnseen = true; resetFeed(); render(); });
   on('qall', 'onclick', () => { hubOnlyUnseen = false; resetFeed(); render(); });
   on('dlim', 'onchange', e => { prefs = savePrefs({ dailyLimit: Math.max(0, parseInt(e.target.value, 10) || 0) }); resetFeed(); render(); });
+  const bs = document.getElementById('br_src');
+  if (bs) bs.value = (prefs.bridge || {}).sourceVal || 'favorites';
+  on('br_en', 'onchange', e => { prefs = savePrefs({ bridge: { ...(prefs.bridge || {}), enabled: e.target.checked } }); runShareExport(); });
+  on('br_src', 'onchange', e => { prefs = savePrefs({ bridge: { ...(prefs.bridge || {}), sourceVal: e.target.value } }); runShareExport(); });
+  on('br_pick', 'onclick', async () => {
+    const E = P()?.Exporter;
+    if (!E) { alert('Απαιτείται native build.'); return; }
+    const t = await E.pickDest();
+    prefs = savePrefs({ bridge: { ...(prefs.bridge || {}), treeUri: t.treeUri } });
+    runShareExport(); render();
+  });
+  on('br_now', 'onclick', runShareExport);
+  on('autopick', 'onclick', async () => {
+    const E = P()?.Exporter;
+    if (!E) { alert('Απαιτείται native build.'); return; }
+    const t = await E.pickDest();
+    prefs = savePrefs({ autoBackup: { ...(prefs.autoBackup || {}), treeUri: t.treeUri } });
+    render();
+  });
+  on('autoen', 'onchange', e => { prefs = savePrefs({ autoBackup: { ...(prefs.autoBackup || {}), enabled: e.target.checked } }); });
+  on('autopass', 'onchange', e => { prefs = savePrefs({ autoBackup: { ...(prefs.autoBackup || {}), pass: e.target.value } }); });
+  on('autoevery', 'onchange', e => { prefs = savePrefs({ autoBackup: { ...(prefs.autoBackup || {}), every: Math.max(1, parseInt(e.target.value, 10) || 10) } }); });
   on('intgo', 'onclick', runIntegrity);
   document.querySelectorAll('[data-snaprestore]').forEach(b => b.onclick = async () => {
     const sn = store.snapshots.find(x => x.id === b.dataset.snaprestore);
@@ -659,7 +813,8 @@ function wire() {
     const mode = themeMode();
     const ch = channelsFor(mode);
     ch[k] = val.toLowerCase();
-    prefs = savePrefs({ channels: { ...(prefs.channels || {}), [mode]: ch } });
+    const key = world === 'music' ? 'musicChannels' : 'channels';
+    prefs = savePrefs({ [key]: { ...(prefs[key] || {}), [mode]: ch } });
     applyTheme();
     const c = document.getElementById('ch_' + k), hx = document.getElementById('hx_' + k);
     if (c) c.value = ch[k];
@@ -671,12 +826,15 @@ function wire() {
   });
   on('chreset', 'onclick', () => {
     const mode = themeMode();
-    prefs = savePrefs({ channels: { ...(prefs.channels || {}), [mode]: { ...DEFAULT_CHANNELS[mode] } } });
+    const key = world === 'music' ? 'musicChannels' : 'channels';
+    const defs = world === 'music' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
+    prefs = savePrefs({ [key]: { ...(prefs[key] || {}), [mode]: { ...defs } } });
     applyTheme(); render();
   });
   on('chrand', 'onclick', () => {
     const mode = themeMode();
-    prefs = savePrefs({ channels: { ...(prefs.channels || {}), [mode]: randomChannels(mode) } });
+    const key = world === 'music' ? 'musicChannels' : 'channels';
+    prefs = savePrefs({ [key]: { ...(prefs[key] || {}), [mode]: randomChannels(mode) } });
     applyTheme(); render();
   });
   on('chcopy', 'onclick', async () => {
@@ -763,6 +921,13 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-view]');
   if (!t) return;
   const it = store.data.items.find(x => x.id === t.dataset.view);
+  if (world === 'music' && it && it.kind !== 'audio') return;
+  if (it && it.kind === 'audio') {
+    const list = audioContext();
+    const idx = list.findIndex(x => x.id === it.id);
+    playContext(idx >= 0 ? list : allAudio(), idx >= 0 ? idx : 0, !(currentId || colId));
+    return;
+  }
   if (it && it.kind === 'image' && !it.seenAt) { it.seenAt = new Date().toISOString(); store.upsert('items', it); }
   viewer = t.dataset.view; render();
 });
@@ -796,12 +961,25 @@ async function openEditMeta(i) {
     '<textarea id="nt" rows="4" placeholder="Τι κρατάς από αυτό…">' + esc(i.notes || '') + '</textarea>' +
     '<input type="text" id="tg" placeholder="tags, χωρισμένα με κόμμα" value="' + esc((i.tags || []).join(', ')) + '">' +
     '<label class="check"><input type="checkbox" id="unseen"' + (i.seenAt ? '' : ' checked') + '> Σημείωση ως αθέατο</label>' +
+    (i.kind === 'audio' ? '<div class="row"><button class="btn small" data-v="cover">Εξώφυλλο από εικόνα</button></div>' : '') +
     (i.kind === 'image'
       ? (i.ocrText ? '<div class="linkres"><code style="white-space:pre-wrap">' + esc(i.ocrText.slice(0, 600)) + '</code></div>'
                    : '<p class="muted">Δεν έχει σαρωθεί κείμενο ακόμα.</p>') +
         '<div class="row"><button class="btn small" data-v="rescan">Επανασάρωση OCR</button></div>'
       : '') +
     '<div class="row"><button class="btn" data-v="ok">Αποθήκευση</button><button class="btn" data-v="">Άκυρο</button></div>');
+  if (r.v === 'cover') {
+    const Imp = P()?.Importer;
+    if (Imp) {
+      try {
+        const pk = await Imp.pickCover();
+        const cp = await Imp.copyCover({ dest: i.filePath + '.cover.jpg', uri: pk.uri });
+        i.coverPath = cp.path; i.updatedAt = new Date().toISOString();
+        await store.upsert('items', i);
+      } catch (e) { alert(e.message || e); }
+    }
+    render(); openEditMeta(i); return;
+  }
   if (r.v === 'rescan') {
     const txt = await ocrItem(i);
     if (txt !== null) { i.ocrText = txt; await attachOcrLink(i); await store.upsert('items', i); }
@@ -1000,6 +1178,13 @@ async function startImport(folder, prefiles) {
           durationMs: s.duration, sha256: s.sha256, creatorId: c.id, status: 'imported', thumbPath: thumb,
           url: reg ? reg.url : '', rawUrl: reg ? reg.rawUrl : ''
         });
+        if (rec.kind === 'audio' && s.meta) {
+          if (s.meta.title) rec.title = s.meta.title;
+          rec.album = s.meta.album || '';
+          rec.coverPath = placed.cover || (placed.path + '.cover.jpg');
+          rec.artistTag = s.meta.artist || '';
+          rec.durationMs = s.meta.duration || s.duration || 0;
+        }
         if (rec.kind === 'image') {
           const txt = await ocrItem(rec);
           if (txt !== null) { rec.ocrText = txt; await attachOcrLink(rec); }
@@ -1016,11 +1201,11 @@ async function startImport(folder, prefiles) {
   finally { busy = false; }
 }
 
-async function exportMedia(move, cid) {
+async function exportMedia(move, cid, kind, sel) {
   if (busy) return;
   const E = P()?.Exporter, Imp = P()?.Importer;
   if (!E || !Imp) { alert('Η εξαγωγή απαιτεί το native build.'); return; }
-  const media = store.live('items').filter(i => isMedia(i) && i.filePath && (!cid || i.creatorId === cid));
+  const media = store.live('items').filter(i => (kind ? i.kind === kind : isMedia(i)) && i.filePath && (!cid || i.creatorId === cid) && (!sel || musicList(store.data, sel).some(x => x.id === i.id)));
   if (!media.length) { say('Δεν υπάρχουν media εδώ.'); return; }
   busy = true;
   try {
@@ -1032,7 +1217,7 @@ async function exportMedia(move, cid) {
     finally { await listen.remove(); }
     if (move) for (const v of media) { await Imp.deleteLibraryFile({ path: v.filePath }); await store.delete('items', v.id); }
     progress2(100, 'Τέλος: ' + res.files.length + ' αρχεία ' + (move ? 'μεταφέρθηκαν.' : 'αντιγράφηκαν.'));
-    if (move) {
+    if (move && kind !== 'audio') {
       catFilter = null;
       const left = store.live('items').filter(i => isMedia(i) && i.filePath);
       if (!left.some(i => i.kind === feedKind) && left.length) feedKind = left[0].kind;
@@ -1127,6 +1312,25 @@ async function migrateOcr() {
   render();
 }
 setTimeout(migrateOcr, 900);
+async function migrateDurations() {
+  const Imp = P()?.Importer;
+  if (!Imp) return;
+  const todo = store.live('items').filter(x => x.kind === 'audio' && x.filePath && !x.durationMs);
+  for (let i = 0; i < todo.length; i += 6) {
+    if (document.hidden) return;
+    for (const it of todo.slice(i, i + 6)) {
+      try {
+        const r = await Imp.mediaDuration({ path: it.filePath });
+        it.durationMs = r.durationMs || 0;
+        it.updatedAt = new Date().toISOString();
+        await store.upsert('items', it);
+      } catch {}
+    }
+    await new Promise(r => setTimeout(r, 200));
+  }
+  render();
+}
+setTimeout(migrateDurations, 1300);
 
 async function consumeShare() {
   const S = P()?.ShareIn;
@@ -1159,8 +1363,556 @@ async function consumeShare() {
 }
 setTimeout(consumeShare, 600);
 const AppP = P()?.App;
-if (AppP && AppP.addListener) AppP.addListener('resume', () => consumeShare());
-document.addEventListener('visibilitychange', () => { if (!document.hidden) consumeShare(); });
+if (AppP && AppP.addListener) AppP.addListener('resume', () => { consumeShare(); consumeDeepLink(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { consumeShare(); consumeDeepLink(); } });
 
+
+
+const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>';
+const ICON_PREV = '<svg viewBox="0 0 24 24"><path d="M18 6v12L9.5 12z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6.5 6v12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+const ICON_NEXT = '<svg viewBox="0 0 24 24"><path d="M6 6v12l8.5-6z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M17.5 6v12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+const ICON_BACK10 = '<svg viewBox="0 0 24 24"><path d="M5 9a8 8 0 1 1-1.2 6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="12.5" y="15.5" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="inherit">10</text></svg>';
+const ICON_FWD10 = '<svg viewBox="0 0 24 24"><path d="M19 9a8 8 0 1 0 1.2 6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="11.5" y="15.5" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="inherit">10</text></svg>';
+const ICON_SHUF = '<svg viewBox="0 0 24 24"><path d="M3 7h4.5L17 17h4M3 17h4.5l2.6-2.6M14.4 9.6L17 7h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_REP = '<svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_HEART = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.6-9-9c-1.2-2.7.6-6 3.8-6 2 0 3.4 1.1 5.2 3.9C13.8 6.1 15.2 5 17.2 5c3.2 0 5 3.3 3.8 6-2 4.4-9 9-9 9z"/></svg>';
+const NOTE_SVG = '<svg viewBox="0 0 24 24" class="note"><path fill="currentColor" d="M12 3c.55 0 1 .45 1 1 0 1.9 1.06 3.02 2.4 4.1 1.5 1.2 2.6 2.7 2.6 4.6 0 1.3-.55 2.5-1.45 3.35-.3.28-.8.06-.75-.36.06-.5.08-1 .02-1.5-.13-1.1-.72-2-1.62-2.72-.4-.32-.82-.62-1.2-.95V17a4 4 0 1 1-2-3.46V4c0-.55.45-1 1-1z"/></svg>';
+const ICON_MUSIC = '<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>';
+let Q = [], PS = { playing: false, positionMs: 0, durationMs: 0, index: 0, shuffle: true, repeat: 0, loaded: false };
+let seekDrag = false, seekHoldUntil = 0, mbDragMoved = false, sleepMin = 0;
+let qSig = '', coverSig = '';
+const durCache = {};
+let sleepTimer = null, lastMarked = null;
+const Pl = () => P()?.Player;
+const ICON_DIAL = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/></svg>';
+let switching = false;
+const WORLDS = [{ id: 'visual', label: 'Βίντεο/Εικόνες' }, { id: 'music', label: 'Μουσική' }];
+function renderWorldHTML(w) {
+  const savedWorld = world, savedApp = app, savedOverlay = overlayRoot.innerHTML;
+  const tmp = document.createElement('div');
+  world = w; app = tmp;
+  render();
+  const html = tmp.innerHTML;
+  world = savedWorld; app = savedApp;
+  overlayRoot.innerHTML = savedOverlay;
+  return html;
+}
+function switchWorld(w) {
+  if (world === w || switching) return;
+  const finish = () => { world = w; applyTheme(); render(); renderQueue(); renderRecent(); updatePlayerDOM(); };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
+  switching = true;
+  const frontHTML = app.innerHTML;
+  const backHTML = renderWorldHTML(w);
+  const scene = document.createElement('div');
+  scene.className = 'orbit';
+  scene.innerHTML = '<div class="oface fa">' + frontHTML + '</div><div class="oface fb">' + backHTML + '</div>';
+  document.body.appendChild(scene);
+  app.style.visibility = 'hidden';
+  const fa = scene.querySelector('.fa'), fb = scene.querySelector('.fb');
+  const R = Math.round(window.innerWidth * 0.52);
+  const D = 720;
+  const t0 = performance.now();
+  const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const place = (el, th) => {
+    const x = R * Math.sin(th);
+    const z = R * Math.cos(th);
+    const depth = (z / R + 1) / 2;
+    const k = 0.82 + 0.18 * depth;
+    el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,0,0) scale(' + k.toFixed(3) + ')';
+    el.style.zIndex = String(Math.round(z) + 1000);
+    el.style.opacity = (0.45 + 0.55 * depth).toFixed(3);
+    el.style.filter = 'blur(' + ((1 - depth) * 2.6).toFixed(2) + 'px)';
+  };
+  const step = now => {
+    const t = Math.min(1, (now - t0) / D);
+    const th = -Math.PI * ease(t);
+    place(fa, th);
+    place(fb, th + Math.PI);
+    if (t < 1) requestAnimationFrame(step);
+    else { scene.remove(); app.style.visibility = ''; switching = false; finish(); }
+  };
+  requestAnimationFrame(step);
+}
+function exportAudioHTML() {
+  const artists = buildMusicRepo(store.data).artists;
+  return '<p class="muted">Αντίγραφο ή μεταφορά των ήχων πίσω σε φάκελο της επιλογής σου, με επαλήθευση SHA-256. Η μεταφορά σβήνει από τη βιβλιοθήκη μόνο αφού γραφτεί και ελεγχθεί το αρχείο.</p>' +
+    '<div class="row"><span class="muted">Καλλιτέχνης</span><select id="mx_art"><option value="all">Όλοι</option>' +
+    artists.map(a => '<option value="' + a.id + '">' + esc(a.name) + ' (' + a.count + ')</option>').join('') + '</select></div>' +
+    '<div class="row"><button class="btn small" id="mx_copy">Αντιγραφή πίσω</button><button class="btn small warn" id="mx_move">Μεταφορά πίσω</button></div>';
+}
+function mergeHTML() {
+  const artists = buildMusicRepo(store.data).artists;
+  const opts = artists.map(a => '<option value="' + a.id + '">' + esc(a.name) + ' (' + a.count + ')</option>').join('');
+  return '<p class="muted">Αν ένας φάκελος σπάσε σε πολλούς καλλιτέχνες, ένωσέ τους εδώ. Τα αρχεία μένουν στη θέση τους· αλλάζει μόνο η ένταξη.</p>' +
+    '<div class="row"><span class="muted">Από</span><select id="mg_src">' + opts + '</select></div>' +
+    '<div class="row"><span class="muted">Προς</span><select id="mg_dst">' + opts + '</select></div>' +
+    '<div class="row"><button class="btn warn" id="mg_go">Συγχώνευση</button></div>';
+}
+async function mergeArtists(src, dst) {
+  if (!src || !dst || src === dst) return;
+  const snap = await store.snapshot('merge-artists');
+  for (const i of store.live('items').filter(x => x.creatorId === src)) {
+    i.creatorId = dst;
+    i.updatedAt = new Date().toISOString();
+    await store.upsert('items', i);
+  }
+  await store.delete('creators', src);
+  undoSnap = snap.id;
+  render();
+}
+function toggleStar(id) {
+  const it = store.data.items.find(x => x.id === id);
+  if (!it) return;
+  it.starred = !it.starred;
+  it.updatedAt = new Date().toISOString();
+  store.upsert('items', it);
+  updatePlayerDOM();
+  renderQueue();
+}
+function bindMusic() {
+  document.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => { mTab = b.dataset.mtab; render(); });
+  document.querySelectorAll('[data-mopen]').forEach(b => b.onclick = () => { mSel = b.dataset.mopen; drawerOpen = false; render(); });
+  document.querySelectorAll('[data-mplay]').forEach(b => b.onclick = () => { mReturn = mSel === 'now' ? mReturn : mSel; playContext(musicList(store.data, mSel), +b.dataset.mplay, (prefs.music || {}).shuffleDefault !== false); mSel = 'now'; render(); renderQueue(); renderRecent(); updatePlayerDOM(); });
+  document.querySelectorAll('[data-qidx]').forEach(b => b.onclick = () => { mReturn = mSel === 'now' ? mReturn : mSel; playContext(Q, +b.dataset.qidx, PS.shuffle); mSel = 'now'; render(); renderQueue(); renderRecent(); updatePlayerDOM(); });
+  document.querySelectorAll('[data-mheart]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleStar(b.dataset.mheart); const it = store.data.items.find(x => x.id === b.dataset.mheart); b.classList.toggle('on', !!(it && it.starred)); });
+}
+function selLabel() {
+  if (!mSel) return 'Μουσική';
+  if (mSel === 'now') return 'Τώρα παίζει';
+  if (mSel === 'favorites') return 'Αγαπημένα';
+  if (mSel === 'all') return 'Όλα';
+  if (mSel.indexOf('artist:') === 0) return colName(null) || (store.live('creators').find(c => c.id === mSel.slice(7)) || {}).username || 'Καλλιτέχνης';
+  if (mSel.indexOf('playlist:') === 0) return colName(mSel.slice(9)) || 'Playlist';
+  if (mSel.indexOf('album:') === 0) return mSel.slice(6).split('|')[1] || 'Άλμπουμ';
+  return 'Μουσική';
+}
+const EQ_FREQS = [60, 230, 910, 3600, 14000];
+function hearPanel() {
+  const L = prefs.listen || {};
+  return '<section class="hear">' +
+    '<div class="hearhead"><span>Ακοή · ISO 226 / WHO</span><span class="muted" id="ld_db">— dBA</span></div>' +
+    '<div class="dosewrap"><div class="dosebar"><div class="dosefill" id="ld_dose"></div></div><span class="muted" id="ld_dosetxt">δόση 0%</span></div>' +
+    '<div class="safewarn" id="ld_warn" hidden></div>' +
+    '<p class="muted hearhint">Η κάθετη μπάρα δίπλα στο εξώφυλλο ρυθμίζει αντιληπτή ένταση (sones → phon → dB). Αντιστάθμιση ISO 226, όριο WHO, βαθμονόμηση και ειδοποίηση: Ρυθμίσεις μουσικής.</p>' +
+    '</section>';
+}
+function applyHear() {
+  const L = prefs.listen || {};
+  const phon = sonesToPhon(L.sones || 4);
+  const gains = compGains(EQ_FREQS, phon, 80);
+  try {
+    if (!musCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      musCtx = new AC();
+      const src = musCtx.createMediaElementSource(MUS_EL);
+      musNodes = { filters: EQ_FREQS.map(f => { const b = musCtx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = 1.0; return b; }), gain: musCtx.createGain() };
+      let node = src;
+      musNodes.filters.forEach(f => { node.connect(f); node = f; });
+      node.connect(musNodes.gain);
+      musNodes.gain.connect(musCtx.destination);
+    }
+    if (musCtx.state === 'suspended') musCtx.resume().catch(() => {});
+    musNodes.filters.forEach((f, i) => { f.gain.value = L.eqOn !== false ? gains[i] : 0; });
+    musNodes.gain.gain.value = Math.pow(10, (phon - 60) / 20);
+  } catch {}
+}
+let lastNotify = 0;
+async function listenTick() {
+  const SL = P()?.SafeListen;
+  if (!SL || !PS.playing) return;
+  const L = prefs.listen || {};
+  let st;
+  try { st = await SL.getListenState(); } catch { return; }
+  const phon = sonesToPhon(L.sones || 4);
+  const est = (L.calib || 100) + (st.volumeDb || 0) + (phon - 60);
+  const wk = weekKey();
+  let dose = L.week === wk ? (L.dose || 0) : 0;
+  if (st.headphones) dose += 5 / allowedSeconds(est, L.limit || 80, 40);
+  prefs = savePrefs({ listen: { ...L, dose, week: wk } });
+  const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+  set('ld_db', el => { el.textContent = (st.headphones ? Math.round(est) + ' dBA (εκτίμηση)' : 'χωρίς ακουστικά'); });
+  set('ld_dose', el => { el.style.width = Math.min(100, dose * 100).toFixed(1) + '%'; el.className = 'dosefill' + (dose >= 1 ? ' danger' : dose >= 0.75 ? ' warn' : ''); });
+  set('ld_dosetxt', el => { el.textContent = 'δόση ' + Math.round(dose * 100) + '% · απομένουν ' + fmtDur(Math.max(0, (1 - dose) * allowedSeconds(L.limit || 80, 80, 40)) * 1000 / 3600 * 3600); });
+  const over = st.headphones && (est > (L.limit || 80) || dose >= 1);
+  set('ld_warn', el => {
+    el.hidden = !over;
+    el.textContent = est > (L.limit || 80)
+      ? 'Υπέρβαση ορίου: ~' + Math.round(est) + ' dBA > ' + (L.limit || 80) + ' dBA. Χαμήλωσε την ένταση.'
+      : 'Η εβδομαδιαία δόση ακρόασης έφτασε το 100%. Κάνε διάλειμμα.';
+  });
+  if (over && L.notifyOn !== false && Date.now() - lastNotify > 60000) {
+    lastNotify = Date.now();
+    SL.notifyUnsafe({ title: 'Ασφαλής ακρόαση', text: est > (L.limit || 80) ? 'Εκτίμηση ~' + Math.round(est) + ' dBA — πάνω από το όριο των ' + (L.limit || 80) + ' dBA.' : 'Εβδομαδιαία δόση 100% — διάλειμμα.' }).catch(() => {});
+  }
+}
+const listenTimer = setInterval(listenTick, 5000);
+if (listenTimer && typeof listenTimer.unref === 'function') listenTimer.unref();
+function musicSettingsHTML() {
+  const m = prefs.music || {};
+  return '<label class="check"><input type="checkbox" id="ms_shuf"' + (m.shuffleDefault !== false ? ' checked' : '') + '> Τυχαία σειρά από προεπιλογή</label>' +
+    '<div class="row"><span class="muted">Επανάληψη</span><select id="ms_rep"><option value="0">off</option><option value="1">όλα</option><option value="2">ένα</option></select></div>' +
+    '<div class="row"><span class="muted">Ύπνος</span><select id="ms_sleep"><option value="0">off</option><option value="15">15′</option><option value="30">30′</option><option value="45">45′</option></select></div>' +
+    '<label class="check"><input type="checkbox" id="ms_focus"' + (m.focusPause !== false ? ' checked' : '') + '> Παύση όταν άλλη εφαρμογή πάρει τον ήχο</label>' +
+    '<p class="muted">Gapless: ναι (Media3). Crossfade: όχι υποστηριζόμενο.</p>' +
+    '<label class="check"><input type="checkbox" id="hr_eq"' + ((prefs.listen || {}).eqOn !== false ? ' checked' : '') + '> Αντιστάθμιση καμπύλης ISO 226</label>' +
+    '<div class="hearrow"><span class="muted">Όριο στάθμης</span><input type="range" id="hr_limit" min="70" max="90" step="1" value="' + ((prefs.listen || {}).limit || 80) + '"><span class="hearval" id="hr_limitval">' + ((prefs.listen || {}).limit || 80) + ' dBA</span></div>' +
+    '<div class="hearrow"><span class="muted">Μέγιστη στάθμη ακουστικών</span><input type="range" id="hr_calib" min="85" max="115" step="1" value="' + ((prefs.listen || {}).calib || 100) + '"><span class="hearval" id="hr_calibval">' + ((prefs.listen || {}).calib || 100) + ' dBA @ full</span></div>' +
+    '<label class="check"><input type="checkbox" id="hr_notify"' + ((prefs.listen || {}).notifyOn !== false ? ' checked' : '') + '> Ειδοποίηση υπέρβασης ορίου</label>' +
+    '<div class="row"><button class="btn small" id="hr_reset">Επαναφορά ακοής</button><button class="btn small" id="hr_dose0">Μηδενισμός δόσης</button></div>' +
+    '<div class="hearhead" style="margin-top:10px"><span>Έκθεση</span><span class="muted" id="ld_db">— dBA</span></div>' +
+    '<div class="dosewrap"><div class="dosebar"><div class="dosefill" id="ld_dose"></div></div><span class="muted" id="ld_dosetxt">δόση 0%</span></div>' +
+    '<div class="safewarn" id="ld_warn" hidden></div>' +
+    '<div class="recentrow" id="pp_recent"></div>' +
+    '<div class="hearrow"><span class="muted">Αντιληπτή ένταση</span><input type="range" id="hr_sones" min="0.5" max="16" step="0.5" value="' + ((prefs.listen || {}).sones || 4) + '"><span class="hearval" id="hr_sonesval">' + ((prefs.listen || {}).sones || 4) + ' sones</span></div>';
+}
+function musicWorld() {
+  if (mSel === 'now') return musicScreen();
+  const repo = buildMusicRepo(store.data);
+  if (mSel) {
+    const list = musicList(store.data, mSel);
+    return '<main><div class="music">' +
+      '<div class="row listback"><button class="btn icononly" id="m_back" aria-label="Πίσω">‹</button><span class="muted">' + list.length + ' κομμάτια</span></div>' +
+      '<div class="row"><button class="btn small" id="mx_copy2">Αντιγραφή πίσω</button><button class="btn small warn" id="mx_move2">Μεταφορά πίσω</button></div>' +
+      '<div class="queue mlist">' + list.map((i, k) => '<div class="qrow"><button class="qmain" data-mplay="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span><span class="muted">' + fmtDur(i.durationMs) + '</span></button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + i.id + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('') + '</div></div></main>';
+  }
+  const rows = mTab === 'artists'
+    ? repo.artists.map(a => '<button class="qrow" data-mopen="artist:' + a.id + '"><span class="qt">' + esc(a.name) + '</span><span class="muted">' + a.count + '</span></button>')
+    : mTab === 'albums'
+      ? repo.albums.map(a => '<button class="qrow" data-mopen="album:' + esc(a.key) + '"><span class="qt">' + esc(a.name) + ' <span class="muted">· ' + esc(a.artist) + '</span></span><span class="muted">' + a.count + '</span></button>')
+      : [{ fav: true }].concat(repo.playlists).map(p => p.fav
+        ? '<button class="qrow favrow" data-mopen="favorites"><span class="qt">' + ICON_HEART + ' Αγαπημένα</span><span class="muted">' + store.live('items').filter(i => i.kind === 'audio' && i.starred).length + '</span></button>'
+        : '<button class="qrow" data-mopen="playlist:' + p.id + '"><span class="qt">' + esc(p.name) + '</span><span class="muted">' + p.count + '</span></button>');
+  return '<main><div class="music">' +
+    '<div class="mrepohead">Αποθετήριο</div>' +
+    '<div class="spacetabs">' +
+    '<button class="stab' + (mTab === 'artists' ? ' on' : '') + '" data-mtab="artists">Καλλιτέχνες</button>' +
+    '<button class="stab' + (mTab === 'albums' ? ' on' : '') + '" data-mtab="albums">Άλμπουμ</button>' +
+    '<button class="stab' + (mTab === 'playlists' ? ' on' : '') + '" data-mtab="playlists">Playlists</button>' +
+    '</div>' +
+    '<div class="row"><button class="btn small" data-mopen="all">Όλα (' + repo.all + ')</button></div>' +
+    '<div class="queue mlist">' + (rows.join('') || '<p class="muted empty2">Κενό μουσικό αποθετήριο. Εισαγωγή ήχων από το συρτάρι.</p>') + '</div></div></main>';
+}
+document.addEventListener('click', e => {
+  const w = e.target.closest('[data-world]');
+  if (w) switchWorld(w.dataset.world);
+});
+function shuffleArr(a) { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
+function allAudio() { return store.live('items').filter(i => i.kind === 'audio' && i.filePath); }
+function audioContext() {
+  if (currentId) return allAudio().filter(i => i.creatorId === currentId);
+  if (colId) return allAudio().filter(i => inCol(i, colId));
+  return allAudio();
+}
+function markPlayed(i) { if (!i) return; i.lastPlayedAt = new Date().toISOString(); store.upsert('items', i); }
+const MUS_EL = new Audio();
+MUS_EL.preload = 'auto';
+let musSeeking = false, musPending = null, musCtx = null, musNodes = null, musMetaAt = 0;
+function musItem() { return Q[PS.index] || null; }
+function musDur() { const d = MUS_EL.duration; return (d && isFinite(d) && d > 0) ? d * 1000 : (curDur() || 0); }
+function musLoad(index, startMs, autoplay) {
+  const it = Q[index];
+  if (!it) return;
+  PS.index = index;
+  musSeeking = false; musPending = null;
+  MUS_EL.src = conv(it.filePath);
+  MUS_EL.load();
+  const start = () => {
+    if (startMs > 0) { try { MUS_EL.currentTime = startMs / 1000; } catch {} }
+    if (autoplay) musPlay();
+  };
+  if (MUS_EL.readyState >= 3) start();
+  else MUS_EL.addEventListener('canplay', start, { once: true });
+  musMeta();
+  markPlayed(it);
+  renderQueue(); renderRecent(); updatePlayerDOM();
+}
+function musPlay() {
+  const pr = MUS_EL.play();
+  if (pr && pr.catch) pr.catch(e => { if (e && e.name === 'AbortError') setTimeout(() => { MUS_EL.play().catch(() => {}); }, 120); });
+  const KA = P()?.KeepAlive; if (KA) KA.start().catch(() => {});
+  musMeta();
+}
+function musPause() {
+  try { MUS_EL.pause(); } catch {}
+  const KA = P()?.KeepAlive; if (KA) KA.stop().catch(() => {});
+}
+function musToggle() {
+  if (PS.playing) musPause();
+  else if (MUS_EL.src && MUS_EL.readyState >= 2) musPlay();
+  else playContext(Q.length ? Q : shuffleArr(audioContext()), PS.index, PS.shuffle);
+}
+function musSeek(sec) {
+  const dur = musDur();
+  if (!dur) return;
+  sec = Math.max(0, Math.min(dur - 20, sec * 1000)) / 1000;
+  if (musSeeking) { musPending = sec; return; }
+  musSeeking = true;
+  PS.positionMs = sec * 1000; paintSeek();
+  const done = () => {
+    musSeeking = false;
+    if (musPending != null) { const p = musPending; musPending = null; musSeek(p); return; }
+    if (PS.playing) musPlay();
+  };
+  try { MUS_EL.currentTime = sec; } catch { musSeeking = false; }
+  if (MUS_EL.seeking) MUS_EL.addEventListener('seeked', done, { once: true });
+  else setTimeout(done, 0);
+}
+function musStep(d) {
+  if (!Q.length) return;
+  let i = PS.index + d;
+  if (i < 0) i = PS.repeat === 1 ? Q.length - 1 : 0;
+  if (i >= Q.length) { if (PS.repeat === 1) i = 0; else { musPause(); return; } }
+  musLoad(i, 0, true);
+}
+function musState() {
+  PS.playing = !MUS_EL.paused && !MUS_EL.ended;
+  PS.positionMs = (MUS_EL.currentTime || 0) * 1000;
+  const d = MUS_EL.duration;
+  if (d && isFinite(d) && d > 0) { PS.durationMs = d * 1000; const it = musItem(); if (it) durCache[it.id] = d * 1000; }
+  updatePlayerDOM();
+  if (navigator.mediaSession && navigator.mediaSession.setPositionState && Date.now() - musMetaAt > 900) {
+    musMetaAt = Date.now();
+    try { navigator.mediaSession.setPositionState({ duration: MUS_EL.duration || 0, position: Math.min(MUS_EL.currentTime || 0, MUS_EL.duration || 0), playbackRate: MUS_EL.playbackRate || 1 }); } catch {}
+  }
+}
+function musMeta() {
+  const it = musItem();
+  if (!it || !navigator.mediaSession) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: it.title, artist: (creator(it.creatorId) || {}).username || '', album: it.album || '', artwork: it.coverPath ? [{ src: conv(it.coverPath) }] : [] });
+    navigator.mediaSession.playbackState = PS.playing ? 'playing' : 'paused';
+  } catch {}
+}
+function playContext(items, index, shuffle) {
+  if (!items.length) { alert('Δεν υπάρχουν ήχοι εδώ.'); return; }
+  qSig = ''; coverSig = '';
+  Q = items.slice();
+  PS.index = Math.max(0, Math.min(index, Q.length - 1));
+  if (shuffle !== undefined) PS.shuffle = shuffle;
+  PS.loaded = true;
+  musLoad(PS.index, 0, true);
+  applyHear();
+}
+MUS_EL.addEventListener('timeupdate', musState);
+MUS_EL.addEventListener('loadedmetadata', () => { const it = musItem(); const d = MUS_EL.duration; if (it && d && isFinite(d) && d > 0 && !it.durationMs) { it.durationMs = Math.round(d * 1000); store.upsert('items', it); } musState(); });
+MUS_EL.addEventListener('play', () => { PS.playing = true; musMeta(); updatePlayerDOM(); const KA = P()?.KeepAlive; if (KA) KA.start().catch(() => {}); });
+MUS_EL.addEventListener('pause', () => { PS.playing = false; updatePlayerDOM(); if (!musSeeking) { const KA = P()?.KeepAlive; if (KA) KA.stop().catch(() => {}); } });
+MUS_EL.addEventListener('ended', () => { if (PS.repeat === 2) { musSeek(0); musPlay(); } else musStep(1); });
+MUS_EL.addEventListener('error', () => { const it = musItem(); if (it) alert('Αδυναμία φόρτωσης ήχου: ' + it.title); });
+if (navigator.mediaSession) {
+  try {
+    navigator.mediaSession.setActionHandler('play', () => musPlay());
+    navigator.mediaSession.setActionHandler('pause', () => musPause());
+    navigator.mediaSession.setActionHandler('previoustrack', () => musStep(-1));
+    navigator.mediaSession.setActionHandler('nexttrack', () => musStep(1));
+    navigator.mediaSession.setActionHandler('seekto', d => { if (d && d.seekTime != null) musSeek(d.seekTime); });
+    navigator.mediaSession.setActionHandler('seekbackward', d => musSeek((MUS_EL.currentTime || 0) - ((d && d.seekOffset) || 10)));
+    navigator.mediaSession.setActionHandler('seekforward', d => musSeek((MUS_EL.currentTime || 0) + ((d && d.seekOffset) || 10)));
+  } catch {}
+}
+function applyState(o) { musState(); }
+function curDur() { const c = Q[PS.index]; return (PS.durationMs > 0 ? PS.durationMs : 0) || (c && durCache[c.id]) || (c && c.durationMs) || 0; }
+function paintSeek() {
+  const dur = curDur();
+  const f = dur ? Math.min(1, PS.positionMs / dur) : 0;
+  const fl = document.getElementById('pp_seekfill'); const th = document.getElementById('pp_seekthumb'); const c = document.getElementById('pp_cur');
+  if (fl) fl.style.width = (f * 100) + '%';
+  if (th) th.style.left = (f * 100) + '%';
+  if (c) c.textContent = fmtDur(PS.positionMs);
+}
+function updatePlayerDOM() {
+  const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+  set('pp_play', el => { el.innerHTML = PS.playing ? ICON_PAUSE : ICON_PLAY; });
+  set('mb_play', el => { el.innerHTML = PS.playing ? ICON_PAUSE : ICON_PLAY; });
+  set('pp_shuf', el => el.classList.toggle('on', PS.shuffle));
+  set('pp_rep', el => el.classList.toggle('on', PS.repeat !== 0));
+  set('pp_cur', el => { el.textContent = fmtDur(PS.positionMs); });
+  set('pp_dur', el => { el.textContent = fmtDur(PS.durationMs); });
+  if (!seekDrag && Date.now() > seekHoldUntil) paintSeek();
+  const cur = Q[PS.index];
+  set('mb_title', el => { el.textContent = cur ? cur.title : ''; });
+  set('np_title', el => { el.textContent = cur ? cur.title : 'Τίποτα σε αναπαραγωγή'; });
+  set('np_artist', el => { el.textContent = cur ? ((creator(cur.creatorId) || {}).username || '') + (cur.album ? ' · ' + cur.album : '') : ''; });
+  set('np_heart', el => { el.classList.toggle('on', !!(cur && cur.starred)); if (cur) el.dataset.mheart = cur.id; el.onclick = e => { e.stopPropagation(); toggleStar(el.dataset.mheart); }; });
+  const csig = (cur ? cur.id : '') + '|' + (cur && cur.coverPath ? cur.coverPath : '');
+  if (csig !== coverSig) {
+    coverSig = csig;
+    set('mb_cover', el => { el.innerHTML = cur && cur.coverPath ? '<img src="' + esc(conv(cur.coverPath)) + '" alt="">' : NOTE_SVG; });
+    set('np_cover', el => { el.innerHTML = (cur && cur.coverPath ? '<img src="' + esc(conv(cur.coverPath)) + '" alt="">' : NOTE_SVG) + '<button class="mheart npheart" id="np_heart" aria-label="Αγαπημένο">' + ICON_HEART + '</button>'; bindMusic(); });
+  }
+  set('q_time', el => { el.textContent = fmtDur(PS.positionMs); });
+  set('q_eq', el => el.classList.toggle('paused', !PS.playing));
+  const mbEl = document.getElementById('minibar');
+  if (mbEl) mbEl.hidden = !Q.length;
+}
+function renderQueue() {
+  const box = document.getElementById('pp_queue');
+  if (!box) return;
+  if (!box.innerHTML.trim()) qSig = '';
+  const sig = Q.map(i => i.id + (i.starred ? '*' : '')).join(',') + '|' + PS.index;
+  if (sig === qSig) return;
+  qSig = sig;
+  box.innerHTML = Q.map((i, k) => '<div class="qrow' + (k === PS.index ? ' on' : '') + '"><button class="qmain" data-qidx="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span>' + (k === PS.index ? '<span class="eq" id="q_eq"><i></i><i></i><i></i></span><span class="qtime" id="q_time">' + fmtDur(PS.positionMs) + '</span>' : '<span class="muted">' + fmtDur(i.durationMs) + '</span>') + '</button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + i.id + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('');
+  bindMusic();
+}
+function renderRecent() {
+  const box = document.getElementById('pp_recent');
+  if (!box) return;
+  const rec = store.live('items').filter(i => i.kind === 'audio' && i.lastPlayedAt).sort((a, b) => b.lastPlayedAt.localeCompare(a.lastPlayedAt)).slice(0, 8);
+  box.innerHTML = rec.length ? '<span class="muted">Πρόσφατα:</span>' + rec.map(i => '<button class="btn small" data-recent="' + i.id + '">' + esc(i.title) + '</button>').join('') : '';
+}
+function musicScreen() {
+  return '<main><div class="music">' +
+    '<div class="row npback"><button class="btn icononly" id="m_back" aria-label="Πίσω">‹</button><span class="muted">' + esc(selLabel()) + '</span></div>' +
+    '<div class="coverwrap"><div class="npcover" id="np_cover">' + NOTE_SVG + '<button class="mheart npheart" id="np_heart" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div></div>' +
+    '<div class="nptitle" id="np_title">Τίποτα σε αναπαραγωγή</div>' +
+    '<div class="muted npartist" id="np_artist"></div>' +
+    '<div class="seek" id="pp_seek" role="slider" aria-label="Θέση αναπαραγωγής"><div class="seekfill" id="pp_seekfill"></div><div class="seekthumb" id="pp_seekthumb"></div></div>' +
+    '<div class="row times"><span id="pp_cur">0:00</span><span id="pp_dur">0:00</span></div>' +
+    '<div class="pcontrols">' +
+    '<button class="icon-btn" id="pp_shuf" aria-label="Τυχαία">' + ICON_SHUF + '</button>' +
+    '<button class="icon-btn" id="pp_prev" aria-label="Προηγούμενο">' + ICON_PREV + '</button>' +
+    '<button class="icon-btn" id="pp_back" aria-label="10 πίσω">' + ICON_BACK10 + '</button>' +
+    '<button class="icon-btn big" id="pp_play" aria-label="Play/Pause">' + ICON_PLAY + '</button>' +
+    '<button class="icon-btn" id="pp_fwd" aria-label="10 μπρος">' + ICON_FWD10 + '</button>' +
+    '<button class="icon-btn" id="pp_next" aria-label="Επόμενο">' + ICON_NEXT + '</button>' +
+    '<button class="icon-btn" id="pp_rep" aria-label="Επανάληψη">' + ICON_REP + '</button>' +
+    '</div>' +
+    '<div class="row"><button class="btn small" id="pp_sleep">Ύπνος: off</button><button class="btn small" id="hr_open">Ακοή</button></div>' +
+    '<div class="queue" id="pp_queue"></div>' +
+    '</div></main>';
+}
+function miniBarHTML() {
+  if (!Q.length) return '';
+  if (world === 'music' && mSel === 'now') return '';
+  const cur = Q[PS.index];
+  return '<div class="minibar" id="minibar"' + (prefs.miniY != null ? ' style="top:' + prefs.miniY + 'px;bottom:auto"' : '') + '><button class="mbbody" id="mb_body">' +
+    '<span class="mbart" id="mb_cover">' + (cur && cur.coverPath ? '<img src="' + esc(conv(cur.coverPath)) + '" alt="">' : NOTE_SVG) + '</span>' +
+    '<span id="mb_title">' + esc(cur ? cur.title : '') + '</span></button>' +
+    '<button class="icon-btn" id="mb_play" aria-label="Play/Pause">' + ICON_PLAY + '</button>' +
+    '<button class="icon-btn" id="mb_next" aria-label="Επόμενο">' + ICON_NEXT + '</button></div>';
+}
+function wirePlayer() {
+  const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el[ev] = fn; };
+  const jump = d => { const dur = curDur(); const t = Math.max(0, dur ? Math.min(dur, PS.positionMs + d) : PS.positionMs + d); PS.positionMs = Math.round(t); seekHoldUntil = Date.now() + 1200; paintSeek(); musSeek(t / 1000); };
+  const toggle = () => musToggle();
+  on('pp_play', 'onclick', toggle);
+  on('mb_play', 'onclick', e => { e.stopPropagation(); toggle(); });
+  on('mb_next', 'onclick', e => { e.stopPropagation(); musStep(1); });
+  on('mb_body', 'onclick', () => { if (mbDragMoved) { mbDragMoved = false; return; } world = 'music'; mReturn = mSel === 'now' ? mReturn : mSel; mSel = 'now'; render(); renderQueue(); renderRecent(); updatePlayerDOM(); });
+  const mb = document.getElementById('minibar');
+  if (mb) mb.onpointerdown = e => {
+    if (e.target.closest('button') && !e.target.closest('.mbbody')) return;
+    try { mb.setPointerCapture(e.pointerId); } catch {}
+    const startY = e.clientY, startTop = mb.getBoundingClientRect().top;
+    let moved = false, raf = 0, pendingY = startTop;
+    const paint = () => { raf = 0; mb.style.top = pendingY + 'px'; mb.style.bottom = 'auto'; };
+    const move = ev => {
+      const dy = ev.clientY - startY;
+      if (Math.abs(dy) > 4) moved = true;
+      if (!moved) return;
+      mbDragMoved = true;
+      pendingY = Math.min(window.innerHeight - 64, Math.max(56, startTop + dy));
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
+    const up = () => {
+      mb.removeEventListener('pointermove', move); mb.removeEventListener('pointerup', up); mb.removeEventListener('pointercancel', up);
+      if (raf) cancelAnimationFrame(raf);
+      paint();
+      if (moved) prefs = savePrefs({ miniY: Math.round(pendingY) });
+      setTimeout(() => { mbDragMoved = false; }, 0);
+    };
+    mb.addEventListener('pointermove', move); mb.addEventListener('pointerup', up); mb.addEventListener('pointercancel', up);
+  };
+
+  on('pp_prev', 'onclick', () => musStep(-1));
+  on('pp_next', 'onclick', () => musStep(1));
+  on('pp_back', 'onclick', () => jump(-10000));
+  on('pp_fwd', 'onclick', () => jump(10000));
+  on('pp_shuf', 'onclick', () => { PS.shuffle = !PS.shuffle; Pl()?.setShuffle({ on: PS.shuffle }); updatePlayerDOM(); });
+  on('pp_rep', 'onclick', () => { PS.repeat = (PS.repeat + 1) % 3; Pl()?.setRepeat({ mode: PS.repeat }); updatePlayerDOM(); });
+  const hearBind = (id, ev, fn) => { const el = document.getElementById(id); if (el) el[ev] = fn; };
+  hearBind('hr_sones', 'oninput', e => {
+    const v = parseFloat(e.target.value);
+    prefs = savePrefs({ listen: { ...(prefs.listen || {}), sones: v } });
+    const el = document.getElementById('hr_sonesval');
+    if (el) el.textContent = v + ' sones · ' + Math.round(sonesToPhon(v)) + ' phon';
+    applyHear();
+  });
+  hearBind('hr_eq', 'onchange', e => { prefs = savePrefs({ listen: { ...(prefs.listen || {}), eqOn: e.target.checked } }); applyHear(); });
+  hearBind('hr_limit', 'oninput', e => {
+    const v = parseInt(e.target.value, 10);
+    prefs = savePrefs({ listen: { ...(prefs.listen || {}), limit: v } });
+    const el = document.getElementById('hr_limitval'); if (el) el.textContent = v + ' dBA';
+  });
+  hearBind('hr_calib', 'oninput', e => {
+    const v = parseInt(e.target.value, 10);
+    prefs = savePrefs({ listen: { ...(prefs.listen || {}), calib: v } });
+    const el = document.getElementById('hr_calibval'); if (el) el.textContent = v + ' dBA @ full';
+  });
+  hearBind('hr_notify', 'onchange', e => { prefs = savePrefs({ listen: { ...(prefs.listen || {}), notifyOn: e.target.checked } }); });
+  hearBind('hr_reset', 'onclick', () => { prefs = savePrefs({ listen: { sones: 4, eqOn: true, limit: 80, calib: 100, notifyOn: true, dose: (prefs.listen || {}).dose || 0, week: (prefs.listen || {}).week || '' } }); applyHear(); render(); });
+  hearBind('hr_dose0', 'onclick', () => { prefs = savePrefs({ listen: { ...(prefs.listen || {}), dose: 0, week: weekKey() } }); listenTick(); });
+  on('hr_open', 'onclick', () => { openCab.mset = true; drawerOpen = true; render(); });
+  on('pp_sleep', 'onclick', e => {
+    const opts = [0, 15, 30, 45];
+    sleepMin = opts[(opts.indexOf(sleepMin) + 1) % opts.length];
+    clearTimeout(sleepTimer);
+    if (sleepMin) sleepTimer = setTimeout(() => { musPause(); sleepMin = 0; const el = document.getElementById('pp_sleep'); if (el) el.textContent = 'Ύπνος: off'; }, sleepMin * 60000);
+    e.target.textContent = 'Ύπνος: ' + (sleepMin ? sleepMin + '′' : 'off');
+  });
+  const sk = document.getElementById('pp_seek');
+  if (sk) {
+    const dur = () => curDur();
+    const frac = e => { const r = sk.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width))); };
+    const paint = f => {
+      const fl = document.getElementById('pp_seekfill'), th = document.getElementById('pp_seekthumb'), c = document.getElementById('pp_cur');
+      if (fl) fl.style.width = (f * 100) + '%';
+      if (th) th.style.left = (f * 100) + '%';
+      if (c) c.textContent = fmtDur(f * dur());
+    };
+    sk.onpointerdown = e => { seekDrag = true; try { sk.setPointerCapture(e.pointerId); } catch {} paint(frac(e)); };
+    sk.onpointermove = e => { if (seekDrag) paint(frac(e)); };
+    const up = e => { if (!seekDrag) return; seekDrag = false; seekHoldUntil = Date.now() + 1200; const f = frac(e); const t = Math.round(f * dur()); PS.positionMs = t; paint(f); musSeek(t / 1000); };
+    sk.onpointerup = up;
+    sk.onpointercancel = up;
+  }
+  on('hr_open', 'onclick', () => { openCab.mset = true; drawerOpen = true; render(); });
+  on('pp_sleep', 'onclick', e => {
+    const opts = [0, 15, 30, 45];
+    sleepMin = opts[(opts.indexOf(sleepMin) + 1) % opts.length];
+    clearTimeout(sleepTimer);
+    if (sleepMin) sleepTimer = setTimeout(() => { musPause(); sleepMin = 0; const el = document.getElementById('pp_sleep'); if (el) el.textContent = 'Ύπνος: off'; }, sleepMin * 60000);
+    e.target.textContent = 'Ύπνος: ' + (sleepMin ? sleepMin + '′' : 'off');
+  });
+  on('np_open', 'onclick', () => { mSel = 'now'; render(); renderQueue(); renderRecent(); updatePlayerDOM(); });
+  on('mfav', 'onclick', () => { mSel = 'favorites'; render(); });
+  on('mrepo_open', 'onclick', () => { mSel = null; render(); });
+  on('m_back', 'onclick', () => { mSel = mSel === 'now' ? (mReturn || null) : null; mReturn = null; render(); });
+  const ms = (k, v) => { prefs = savePrefs({ music: { ...(prefs.music || {}), [k]: v } }); const pl = Pl(); if (pl && k === 'focusPause') pl.setFocus({ on: v }); };
+  on('ms_shuf', 'onchange', e => ms('shuffleDefault', e.target.checked));
+  on('ms_rep', 'onchange', e => ms('repeatDefault', parseInt(e.target.value, 10) || 0));
+  on('ms_sleep', 'onchange', e => ms('sleepDefault', parseInt(e.target.value, 10) || 0));
+  on('ms_focus', 'onchange', e => ms('focusPause', e.target.checked));
+  on('mx_copy', 'onclick', () => { const a = document.getElementById('mx_art'); exportMedia(false, a && a.value !== 'all' ? a.value : null, 'audio'); });
+  on('mx_copy2', 'onclick', () => exportMedia(false, null, 'audio', mSel));
+  on('mx_move2', 'onclick', () => exportMedia(true, null, 'audio', mSel));
+  on('mx_move', 'onclick', () => { const a = document.getElementById('mx_art'); exportMedia(true, a && a.value !== 'all' ? a.value : null, 'audio'); });
+  on('mg_go', 'onclick', () => {
+    const a = document.getElementById('mg_src'), b = document.getElementById('mg_dst');
+    if (a && b) mergeArtists(a.value, b.value);
+  });
+}
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-recent]');
+  if (r) {
+    const list = audioContext().some(x => x.id === r.dataset.recent) ? audioContext() : allAudio();
+    playContext(list, Math.max(0, list.findIndex(x => x.id === r.dataset.recent)), PS.shuffle);
+  }
+});
+const pl0 = Pl();
 
 render();

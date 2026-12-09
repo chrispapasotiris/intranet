@@ -50,7 +50,7 @@ export function createCategory(input = {}) {
 }
 
 export function createItem(input = {}) {
-  if (!['video', 'image', 'link'].includes(input.kind)) throw new Error('kind: video, image ή link');
+  if (!['video', 'image', 'audio', 'link'].includes(input.kind)) throw new Error('kind: video, image, audio ή link');
   const now = new Date().toISOString();
   return normalizeStamps({
     id: input.id || uid(),
@@ -74,6 +74,11 @@ export function createItem(input = {}) {
     seenAt: typeof input.seenAt === 'string' ? input.seenAt : '',
     collectionIds: Array.isArray(input.collectionIds) ? [...new Set(input.collectionIds)].slice(0, 40) : [],
     ocrText: optString(input.ocrText, 8000),
+    album: optString(input.album, 160),
+    artistTag: optString(input.artistTag, 120),
+    importFolder: optString(input.importFolder, 120),
+    coverPath: optString(input.coverPath, 512),
+    lastPlayedAt: typeof input.lastPlayedAt === 'string' ? input.lastPlayedAt : '',
     createdAt: input.createdAt || now,
     updatedAt: now
   });

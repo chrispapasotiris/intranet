@@ -32,7 +32,7 @@ public class ImporterPlugin extends Plugin {
     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
     i.addCategory(Intent.CATEGORY_OPENABLE);
     i.setType("*/*");
-    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "image/*"});
+    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "image/*", "audio/*"});
     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
     startActivityForResult(call, i, "pickResult");
@@ -116,7 +116,7 @@ public class ImporterPlugin extends Plugin {
         String id = c.getString(0), name = c.getString(1), mime = c.getString(2);
         long size = c.isNull(3) ? 0 : c.getLong(3);
         if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) walk(tree, id, out);
-        else if (mime != null && (mime.startsWith("video") || mime.startsWith("image"))) {
+        else if (mime != null && (mime.startsWith("video") || mime.startsWith("image") || mime.startsWith("audio"))) {
           JSObject o = new JSObject();
           o.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, id).toString());
           o.put("name", name);
@@ -205,6 +205,31 @@ public class ImporterPlugin extends Plugin {
           o.put("uri", u.toString()); o.put("name", name); o.put("size", size);
           o.put("duration", dur); o.put("sha256", sha); o.put("mime", mime);
           o.put("path", fin.getAbsolutePath());
+          JSObject meta = new JSObject();
+          if (mime.startsWith("audio")) {
+            try {
+              MediaMetadataRetriever mr = new MediaMetadataRetriever();
+              mr.setDataSource(getContext(), u);
+              String t = mr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+              String ar = mr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+              String al = mr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
+              byte[] pic = mr.getEmbeddedPicture();
+              String cover = "";
+              if (pic != null) {
+                File cf = new File(fin.getAbsolutePath() + ".cover.jpg");
+                FileOutputStream co = new FileOutputStream(cf);
+                co.write(pic); co.close();
+                cover = cf.getAbsolutePath();
+              }
+              mr.release();
+              try { meta.put("duration", Long.parseLong(mr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))); } catch (Exception ignored) {}
+              if (t != null) meta.put("title", t);
+              if (ar != null) meta.put("artist", ar);
+              if (al != null) meta.put("album", al);
+              meta.put("cover", cover);
+            } catch (Exception ignored) {}
+          }
+          o.put("meta", meta);
           o.put("poster", poster);
           done.put(o);
           JSObject p = new JSObject();
@@ -255,6 +280,7 @@ public class ImporterPlugin extends Plugin {
       JSObject o = new JSObject();
       boolean del = f.delete();
       new File(f.getPath() + ".jpg").delete();
+      new File(f.getPath() + ".cover.jpg").delete();
       o.put("deleted", del);
       call.resolve(o);
     } catch (Exception e) { call.reject(e.getMessage()); }
@@ -284,6 +310,9 @@ public class ImporterPlugin extends Plugin {
       dir.mkdirs();
       File dest = new File(dir, src.getName());
       if (!src.equals(dest) && !src.renameTo(dest)) { call.reject("Αποτυχία μετακίνησης στον φάκελο δημιουργού."); return; }
+      File cs = new File(src.getPath() + ".cover.jpg");
+      String coverNew = "";
+      if (cs.exists() && cs.renameTo(new File(dest.getPath() + ".cover.jpg"))) coverNew = dest.getPath() + ".cover.jpg";
       File ps = new File(src.getPath() + ".jpg");
       String poster = "";
       if (ps.exists()) {
@@ -292,6 +321,7 @@ public class ImporterPlugin extends Plugin {
       }
       JSObject o = new JSObject();
       o.put("path", dest.getAbsolutePath());
+      o.put("cover", coverNew);
       o.put("poster", poster);
       call.resolve(o);
     } catch (Exception e) { call.reject(e.getMessage()); }
@@ -325,6 +355,53 @@ public class ImporterPlugin extends Plugin {
       o.put("poster", pf.getAbsolutePath());
       call.resolve(o);
     } catch (Exception e) { call.reject(e.getMessage()); }
+  }
+
+  @PluginMethod
+  public void mediaDuration(PluginCall call) {
+    new Thread(() -> {
+      try {
+        MediaMetadataRetriever mr = new MediaMetadataRetriever();
+        mr.setDataSource(getContext(), Uri.fromFile(new File(call.getString("path"))));
+        long d = Long.parseLong(mr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+        mr.release();
+        JSObject o = new JSObject();
+        o.put("durationMs", d);
+        call.resolve(o);
+      } catch (Exception e) { call.reject(e.getMessage()); }
+    }).start();
+  }
+
+  @PluginMethod
+  public void pickCover(PluginCall call) {
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    i.setType("image/*");
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    startActivityForResult(call, i, "pickResult");
+  }
+
+  @PluginMethod
+  public void copyCover(PluginCall call) {
+    new Thread(() -> {
+      try {
+        File base = getContext().getExternalFilesDir(null);
+        File dir = new File(base, "media").getCanonicalFile();
+        File old = new File(base, "videos").getCanonicalFile();
+        File dest = new File(call.getString("dest")).getCanonicalFile();
+        if (!dest.getPath().startsWith(dir.getPath() + File.separator) &&
+            !dest.getPath().startsWith(old.getPath() + File.separator)) { call.reject("Εκτός βιβλιοθήκης."); return; }
+        InputStream in = getContext().getContentResolver().openInputStream(Uri.parse(call.getString("uri")));
+        FileOutputStream out = new FileOutputStream(dest);
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        out.flush(); out.close(); in.close();
+        JSObject o = new JSObject();
+        o.put("path", dest.getAbsolutePath());
+        call.resolve(o);
+      } catch (Exception e) { call.reject(e.getMessage()); }
+    }).start();
   }
 
   @PluginMethod

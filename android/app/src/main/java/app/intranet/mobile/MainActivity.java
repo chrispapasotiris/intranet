@@ -19,11 +19,24 @@ public class MainActivity extends BridgeActivity {
 
   @Override
   public void onCreate(Bundle savedInstanceState) {
+    Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+      try {
+        java.io.PrintWriter pw = new java.io.PrintWriter(new java.io.File(getFilesDir(), "crash.txt"));
+        e.printStackTrace(pw);
+        pw.close();
+      } catch (Exception ignored) {}
+      System.exit(1);
+    });
     registerPlugin(ImporterPlugin.class);
     registerPlugin(ExporterPlugin.class);
     registerPlugin(ShareInPlugin.class);
     registerPlugin(OcrPlugin.class);
+    registerPlugin(LinkBridge.class);
+    registerPlugin(PlayerPlugin.class);
+    registerPlugin(SafeListenPlugin.class);
+    registerPlugin(KeepAlivePlugin.class);
     ShareInPlugin.pending = getIntent();
+    captureDeepLink(getIntent());
     super.onCreate(savedInstanceState);
     bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
     density = getResources().getDisplayMetrics().density;
@@ -56,6 +69,14 @@ public class MainActivity extends BridgeActivity {
     super.onNewIntent(intent);
     setIntent(intent);
     ShareInPlugin.pending = intent;
+    captureDeepLink(intent);
+  }
+
+  private void captureDeepLink(Intent i) {
+    if (i == null || i.getData() == null) return;
+    android.net.Uri u = i.getData();
+    if ("intranet".equals(u.getScheme()) && "item".equals(u.getHost()))
+      LinkBridge.pendingId = u.getLastPathSegment();
   }
 
   private void applyInsets(int t, int b, int l, int r) {

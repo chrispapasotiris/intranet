@@ -2,6 +2,7 @@ package app.intranet.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import androidx.activity.result.ActivityResult;
@@ -106,6 +107,43 @@ public class ExporterPlugin extends Plugin {
         call.reject(e.getMessage() == null ? "Σφάλμα εξαγωγής" : e.getMessage());
       }
     }).start();
+  }
+
+  @PluginMethod
+  public void saveToTree(PluginCall call) {
+    new Thread(() -> {
+      try {
+        Uri tree = Uri.parse(call.getString("treeUri"));
+        String name = call.getString("name");
+        String data = call.getString("data");
+        Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        Uri existing = findChild(parent, name);
+        Uri dest = existing != null ? existing
+            : DocumentsContract.createDocument(getContext().getContentResolver(), parent, "application/json", name);
+        if (dest == null) { call.reject("Αποτυχία δημιουργίας αρχείου."); return; }
+        OutputStream out = getContext().getContentResolver().openOutputStream(dest, "wt");
+        out.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        out.flush(); out.close();
+        JSObject o = new JSObject();
+        o.put("uri", dest.toString());
+        call.resolve(o);
+      } catch (Exception e) { call.reject(e.getMessage()); }
+    }).start();
+  }
+
+  private Uri findChild(Uri parent, String name) {
+    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getDocumentId(parent));
+    Cursor c = getContext().getContentResolver().query(children,
+        new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+        null, null, null);
+    if (c == null) return null;
+    try {
+      while (c.moveToNext()) {
+        if (name.equals(c.getString(1)))
+          return DocumentsContract.buildDocumentUriUsingTree(parent, c.getString(0));
+      }
+    } finally { c.close(); }
+    return null;
   }
 
   private static String mimeFor(String name, String hint) {

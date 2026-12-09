@@ -8,4 +8,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
+      - run: npm run lint
+      - run: for f in ui/*.js ui/core/*.js; do node --check "$f"; done
       - run: npm test

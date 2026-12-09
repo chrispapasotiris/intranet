@@ -1,13 +1,14 @@
 {
   "name": "intranet",
-  "version": "0.3.0",
+  "version": "0.49.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/model.test.mjs tests/store.test.mjs tests/dedupe.test.mjs tests/classify.test.mjs tests/urls.test.mjs tests/prefs.test.mjs tests/links.test.mjs tests/search.test.mjs tests/queue.test.mjs tests/collections.test.mjs tests/theme.test.mjs tests/share.test.mjs tests/crypto.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/store.test.mjs tests/dedupe.test.mjs tests/classify.test.mjs tests/urls.test.mjs tests/prefs.test.mjs tests/links.test.mjs tests/search.test.mjs tests/queue.test.mjs tests/collections.test.mjs tests/theme.test.mjs tests/share.test.mjs tests/crypto.test.mjs tests/sharefeed.test.mjs tests/audio.test.mjs tests/musicrepo.test.mjs tests/loudness.test.mjs tests/smoke.test.mjs",
     "sync": "cap sync android",
-    "apk": "cap sync android && cd android && ./gradlew assembleDebug",
-    "phone": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk"
+    "apk": "cap sync android && cd android && ./gradlew assembleDebug --no-daemon -Dorg.gradle.workers.max=2",
+    "phone": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk && bash scripts/smoke.sh",
+    "lint": "eslint ui tests"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
@@ -16,7 +17,11 @@
     "@capacitor/share": "^7.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.0.0"
+    "@capacitor/cli": "^7.0.0",
+    "jsdom": "^24.0.0",
+    "eslint": "^10.0.0"
   },
-  "overrides": { "tar": "8.0.2" }
+  "overrides": {
+    "tar": "8.0.2"
+  }
 }

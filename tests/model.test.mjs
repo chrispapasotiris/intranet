@@ -14,8 +14,9 @@ test('category απαιτεί όνομα, έγκυρο χρώμα', () => {
   assert.throws(() => createCategory({}), /name/);
   assert.equal(createCategory({ name: 'engineering', color: '#AABBCC' }).color, '#aabbcc');
 });
-test('item απορρίπτει άγνωστο kind, δέχεται video/image/link', () => {
-  assert.throws(() => createItem({ kind: 'audio' }), /kind/);
+test('item απορρίπτει άγνωστο kind, δέχεται video/image/audio/link', () => {
+  assert.throws(() => createItem({ kind: 'podcast' }), /kind/);
+  assert.equal(createItem({ kind: 'audio' }).kind, 'audio');
   assert.equal(createItem({ kind: 'video' }).kind, 'video');
   assert.equal(createItem({ kind: 'image', mime: 'image/jpeg' }).mime, 'image/jpeg');
   assert.equal(createItem({ kind: 'link', url: 'https://x.com/a/status/1' }).status, 'linked');
