@@ -27,6 +27,13 @@ public class ImporterPlugin extends Plugin {
   private boolean folderMode = false;
 
   @PluginMethod
+  public void libraryBase(PluginCall call) {
+    JSObject o = new JSObject();
+    o.put("base", getContext().getExternalFilesDir(null).getAbsolutePath());
+    call.resolve(o);
+  }
+
+  @PluginMethod
   public void pickVideos(PluginCall call) {
     folderMode = false;
     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -247,7 +254,8 @@ public class ImporterPlugin extends Plugin {
   }
 
   private static String extFor(String name, String mime) {
-    if (name.contains(".")) return name.substring(name.lastIndexOf('.'));
+    String e = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase() : "";
+    if (e.matches("\\.(jpg|jpeg|png|webp|gif|heic|bmp|mp4|webm|mkv|mov|m4v|3gp|mp3|m4a|aac|ogg|opus|wav|flac)")) return e;
     if (mime.equals("image/jpeg")) return ".jpg";
     if (mime.equals("image/png")) return ".png";
     if (mime.equals("image/webp")) return ".webp";

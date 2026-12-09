@@ -32,7 +32,6 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(ShareInPlugin.class);
     registerPlugin(OcrPlugin.class);
     registerPlugin(LinkBridge.class);
-    registerPlugin(PlayerPlugin.class);
     registerPlugin(SafeListenPlugin.class);
     registerPlugin(KeepAlivePlugin.class);
     ShareInPlugin.pending = getIntent();
@@ -56,6 +55,11 @@ public class MainActivity extends BridgeActivity {
       return insets;
     });
     bridge.getWebView().setWebViewClient(new BridgeWebViewClient(bridge) {
+      @Override
+      public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+        view.reload();
+        return true;
+      }
       @Override
       public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);

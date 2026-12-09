@@ -36,15 +36,35 @@ export class Store {
     this.snapshots = sn || [];
     return this;
   }
+  /* Κάθε μετάλλαξη: αντίγραφο ασφαλείας της μνήμης ΠΡΙΝ, rollback αν το batch πέσει. */
+  async _mutate(kind, fn, ops) {
+    const before = this.data[kind].slice();
+    fn();
+    try { await this.a.batch(ops); }
+    catch (e) { this.data[kind] = before; throw e; }
+  }
   async upsert(kind, rec) {
     if (!DATA_STORES.includes(kind)) throw new Error('Άγνωστος πίνακας: ' + kind);
     const list = this.data[kind];
-    const i = list.findIndex(r => r.id === rec.id);
-    if (i >= 0) list[i] = rec; else list.push(rec);
-    await this.a.batch([{ type: 'put', store: kind, value: rec }]);
+    await this._mutate(kind, () => {
+      const i = list.findIndex(r => r.id === rec.id);
+      if (i >= 0) list[i] = rec; else list.push(rec);
+    }, [{ type: 'put', store: kind, value: rec }]);
     return rec;
   }
-  /* Μητρώο συνδέσμων ανά SHA-256: ΜΙΑ εγγραφή ανά περιεχόμενο, ποτέ διπλότυπη. */
+  /* Μαζική εγγραφή: ΕΝΑ batch αντί για N transactions (boot migrations). */
+  async bulkUpsert(kind, recs) {
+    if (!DATA_STORES.includes(kind)) throw new Error('Άγνωστος πίνακας: ' + kind);
+    if (!recs.length) return recs;
+    const list = this.data[kind];
+    await this._mutate(kind, () => {
+      for (const rec of recs) {
+        const i = list.findIndex(r => r.id === rec.id);
+        if (i >= 0) list[i] = rec; else list.push(rec);
+      }
+    }, recs.map(r => ({ type: 'put', store: kind, value: r })));
+    return recs;
+  }
   async setLink(sha, url, rawUrl) {
     if (!sha) throw new Error('Λείπει sha256.');
     const now = new Date().toISOString();
@@ -52,9 +72,10 @@ export class Store {
     const rec = existing
       ? { ...existing, url, rawUrl: rawUrl || url, updatedAt: now }
       : { id: uid(), sha256: sha, url, rawUrl: rawUrl || url, createdAt: now, updatedAt: now };
-    const i = this.data.links.findIndex(l => l.sha256 === sha);
-    if (i >= 0) this.data.links[i] = rec; else this.data.links.push(rec);
-    await this.a.batch([{ type: 'put', store: 'links', value: rec }]);
+    await this._mutate('links', () => {
+      const i = this.data.links.findIndex(l => l.sha256 === sha);
+      if (i >= 0) this.data.links[i] = rec; else this.data.links.push(rec);
+    }, [{ type: 'put', store: 'links', value: rec }]);
     return rec;
   }
   getLink(sha) { return this.data.links.find(l => l.sha256 === sha) || null; }
@@ -63,8 +84,7 @@ export class Store {
     const i = list.findIndex(r => r.id === id);
     if (i < 0) throw new Error('Δεν υπάρχει εγγραφή.');
     const tomb = softDelete(list[i]);
-    list[i] = tomb;
-    await this.a.batch([{ type: 'put', store: kind, value: tomb }]);
+    await this._mutate(kind, () => { list[i] = tomb; }, [{ type: 'put', store: kind, value: tomb }]);
     return tomb;
   }
   async undoDelete(kind, id) {
@@ -72,8 +92,7 @@ export class Store {
     const i = list.findIndex(r => r.id === id);
     if (i < 0) throw new Error('Δεν υπάρχει εγγραφή.');
     const live = restore(list[i]);
-    list[i] = live;
-    await this.a.batch([{ type: 'put', store: kind, value: live }]);
+    await this._mutate(kind, () => { list[i] = live; }, [{ type: 'put', store: kind, value: live }]);
     return live;
   }
   async snapshot(reason) {
@@ -102,10 +121,11 @@ export class Store {
     this.data = clean;
     return clean;
   }
+  /* Η επαναφορά αφήνει ΠΡΩτα δικό της snapshot — αλλιώς μια λάθος επαναφορά δεν αναιρείται. */
   async restoreSnapshot(id) {
     const s = this.snapshots.find(x => x.id === id);
     if (!s) throw new Error('Δεν υπάρχει snapshot.');
-    return this.replaceAll(s.data, null);
+    return this.replaceAll(s.data, 'Πριν την επαναφορά: ' + s.reason);
   }
   exportData() { return JSON.parse(JSON.stringify(this.data)); }
   live(kind) { return this.data[kind].filter(r => !r.deleted); }

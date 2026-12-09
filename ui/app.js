@@ -95,7 +95,7 @@ function themeMode() {
 function channelsFor(mode) {
   const bank = world === 'music' ? (prefs.musicChannels || {}) : (prefs.channels || {});
   const defs = world === 'music' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
-  return { ...defs, ...(bank[mode] || {}) };
+  const m={ ...defs, ...(bank[mode] || {}) }; for (const k of CHANNELS) if (!/^#[0-9a-fA-F]{6}$/.test(String(m[k]))) m[k]=defs[k]; return m;
 }
 function applyTheme() {
   const mode = themeMode();
@@ -107,11 +107,15 @@ function applyTheme() {
 }
 applyTheme();
 
+try { const lb = await P()?.Importer?.libraryBase(); LIB_BASE = (lb && lb.base) || ''; } catch {}
+const rekind=[];
 for (const i of store.data.items) {
   if (i.kind === 'link' || !i.filePath) continue;
   const k = classify(i.mime, i.title);
-  if (k !== i.kind) { i.kind = k; i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
+  if (k !== i.kind) { i.kind = k; i.updatedAt = new Date().toISOString(); rekind.push(i); }
 }
+if (rekind.length) await store.bulkUpsert('items', rekind);
+const fix=[];
 for (const i of store.data.items) {
   let ch = false;
   if (!Array.isArray(i.tags)) { i.tags = []; ch = true; }
@@ -123,15 +127,18 @@ for (const i of store.data.items) {
   if (!Array.isArray(i.collectionIds)) { i.collectionIds = []; ch = true; }
   if (typeof i.ocrText !== 'string') { i.ocrText = ''; ch = true; }
   if (i.kind === 'audio' && i.filePath && i.coverPath !== i.filePath + '.cover.jpg') { i.coverPath = i.filePath + '.cover.jpg'; ch = true; }
-  if (ch) { i.updatedAt = new Date().toISOString(); await store.upsert('items', i); }
+  if (ch) { i.updatedAt = new Date().toISOString(); fix.push(i); }
 }
+if (fix.length) await store.bulkUpsert('items', fix);
+const cfix=[];
 for (const c of store.data.creators) {
   if (c.username.includes('/')) {
     c.username = c.username.split('/').filter(Boolean).pop() || c.username;
     c.updatedAt = new Date().toISOString();
-    await store.upsert('creators', c);
+    cfix.push(c);
   }
 }
+if (cfix.length) await store.bulkUpsert('creators', cfix);
 
 let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
@@ -144,7 +151,12 @@ let feedIO = null, activeIO = null, mo = null, spaceIO = null;
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const P = () => window.Capacitor?.Plugins;
-const conv = p => window.Capacitor?.convertFileSrc ? window.Capacitor.convertFileSrc(p) : p;
+let LIB_BASE = '';
+const conv = p => {
+  if (!p) return '';
+  if (LIB_BASE && !String(p).startsWith(LIB_BASE + '/')) return '';
+  return window.Capacitor?.convertFileSrc ? window.Capacitor.convertFileSrc(p) : p;
+};
 const creator = id => store.data.creators.find(c => c.id === id) || null;
 const catName = id => (store.data.categories.find(c => c.id === id) || {}).name || null;
 const colName = id => id === '__later' ? 'Θα το δω' : (store.live('collections').find(c => c.id === id) || {}).name || null;
@@ -273,7 +285,7 @@ function render() {
       '<label class="check"><input type="checkbox" id="move"' + (moveEnabled ? ' checked' : '') + '> Μεταφορά — διαγραφή πηγής μετά την εισαγωγή</label>' +
       '<div class="bar" id="bar" hidden><span id="fill"></span></div><p class="muted" id="prog"></p>' +
       '<label class="check"><input type="checkbox" id="encchk"> Κρυπτογράφηση αντιγράφου</label>' +
-      '<input type="text" id="encpass" placeholder="κωδικός (για κρυπτογράφηση)">' +
+      '<input type="password" id="encpass" placeholder="κωδικός (για κρυπτογράφηση)">' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
     (world === 'music' ? cabinet('mset', 'Ρυθμίσεις μουσικής', musicSettingsHTML()) + cabinet('mfix', 'Τακτοποίηση καλλιτεχνών', mergeHTML()) + cabinet('mexp', 'Εξαγωγή ήχων πίσω', exportAudioHTML()) : '') +
     cabinet('bridge', 'Σύνδεση με ρυθμό',
@@ -289,7 +301,7 @@ function render() {
       '<p class="muted" id="autostat">' + (prefs.autoBackup && prefs.autoBackup.lastAt ? 'Τελευταίο: ' + esc(prefs.autoBackup.lastAt.slice(0, 16).replace('T', ' ')) : 'Ανενεργό.') + '</p>' +
       '<div class="row"><button class="btn small" id="autopick">Φάκελος προορισμού</button></div>' +
       '<label class="check"><input type="checkbox" id="autoen"' + (prefs.autoBackup && prefs.autoBackup.enabled ? ' checked' : '') + '> Ενεργό</label>' +
-      '<input type="text" id="autopass" placeholder="κωδικός (προαιρετικά)" value="' + esc((prefs.autoBackup || {}).pass || '') + '">' +
+      '<input type="password" id="autopass" placeholder="κωδικός (προαιρετικά)" value="' + esc((prefs.autoBackup || {}).pass || '') + '">' +
       '<div class="row"><span class="muted">Ανά</span><input type="number" id="autoevery" min="1" value="' + ((prefs.autoBackup || {}).every || 10) + '"><span class="muted">αλλαγές</span></div>') +
     cabinet('integ', 'Ακεραιότητα',
       '<div class="row"><button class="btn" id="intgo">Έλεγχος ακεραιότητας</button></div><div id="intout"></div>') +
@@ -299,8 +311,8 @@ function render() {
     cabinet('colors', 'Χρώματα',
       '<p class="muted">Τέσσερα κανάλια, όπως στο Warframe. Επεξεργάζεσαι την παλέτα του τρέχοντος κόσμου — η μουσική και τα βίντεο/εικόνες έχουν ανεξάρτητα χρώματα.</p>' +
       CHANNELS.map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary · πεδίο', secondary: 'Secondary · κείμενο', tertiary: 'Tertiary · τονισμός', emissive: 'Emissive · λάμψη' })[k] + '</span>' +
-        '<input type="color" id="ch_' + k + '" value="' + channelsFor(themeMode())[k] + '">' +
-        '<input type="text" id="hx_' + k + '" value="' + channelsFor(themeMode())[k] + '" maxlength="7" spellcheck="false"></div>').join('') +
+        '<input type="color" id="ch_' + k + '" value="' + esc(channelsFor(themeMode())[k]) + '">' +
+        '<input type="text" id="hx_' + k + '" value="' + esc(channelsFor(themeMode())[k]) + '" maxlength="7" spellcheck="false"></div>').join('') +
       '<div class="row"><button class="btn small" id="chreset">Default</button><button class="btn small" id="chrand">Τυχαία</button><button class="btn small" id="chcopy">Αντιγραφή παλέτας</button></div>') +
     cabinet('later', 'Θα το δω',
       '<div class="catlist"><button data-colopen="__later">Άνοιγμα λίστας<span class="muted">' + store.live('items').filter(i => i.watchLater).length + '</span></button></div>') +
@@ -1531,7 +1543,7 @@ async function listenTick() {
   const wk = weekKey();
   let dose = L.week === wk ? (L.dose || 0) : 0;
   if (st.headphones) dose += 5 / allowedSeconds(est, L.limit || 80, 40);
-  prefs = savePrefs({ listen: { ...L, dose, week: wk } });
+  if (L.week !== wk || Math.abs((L.dose||0)-dose) > 1e-6) prefs = savePrefs({ listen: { ...L, dose, week: wk } });
   const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
   set('ld_db', el => { el.textContent = (st.headphones ? Math.round(est) + ' dBA (εκτίμηση)' : 'χωρίς ακουστικά'); });
   set('ld_dose', el => { el.style.width = Math.min(100, dose * 100).toFixed(1) + '%'; el.className = 'dosefill' + (dose >= 1 ? ' danger' : dose >= 0.75 ? ' warn' : ''); });
@@ -1609,7 +1621,12 @@ function audioContext() {
 function markPlayed(i) { if (!i) return; i.lastPlayedAt = new Date().toISOString(); store.upsert('items', i); }
 const MUS_EL = new Audio();
 MUS_EL.preload = 'auto';
-let musSeeking = false, musPending = null, musCtx = null, musNodes = null, musMetaAt = 0;
+let musSeeking = false, musPending = null, musCtx = null, musNodes = null, musMetaAt = 0, remoteAt = 0;
+function remoteUpdate(playing) {
+  const KA = P()?.KeepAlive; if (!KA) return;
+  const it = musItem();
+  KA.update({ playing, positionMs: Math.round(PS.positionMs), durationMs: Math.round(curDur()), title: it ? it.title : '', artist: it ? ((creator(it.creatorId) || {}).username || '') : '', cover: it && it.coverPath ? it.coverPath : '' }).catch(() => {});
+}
 function musItem() { return Q[PS.index] || null; }
 function musDur() { const d = MUS_EL.duration; return (d && isFinite(d) && d > 0) ? d * 1000 : (curDur() || 0); }
 function musLoad(index, startMs, autoplay) {
@@ -1633,11 +1650,12 @@ function musPlay() {
   const pr = MUS_EL.play();
   if (pr && pr.catch) pr.catch(e => { if (e && e.name === 'AbortError') setTimeout(() => { MUS_EL.play().catch(() => {}); }, 120); });
   const KA = P()?.KeepAlive; if (KA) KA.start().catch(() => {});
+  setTimeout(() => remoteUpdate(true), 250);
   musMeta();
 }
 function musPause() {
   try { MUS_EL.pause(); } catch {}
-  const KA = P()?.KeepAlive; if (KA) KA.stop().catch(() => {});
+  remoteUpdate(false);
 }
 function musToggle() {
   if (PS.playing) musPause();
@@ -1673,6 +1691,7 @@ function musState() {
   const d = MUS_EL.duration;
   if (d && isFinite(d) && d > 0) { PS.durationMs = d * 1000; const it = musItem(); if (it) durCache[it.id] = d * 1000; }
   updatePlayerDOM();
+  if (Date.now() - remoteAt > 1000) { remoteAt = Date.now(); remoteUpdate(PS.playing); }
   if (navigator.mediaSession && navigator.mediaSession.setPositionState && Date.now() - musMetaAt > 900) {
     musMetaAt = Date.now();
     try { navigator.mediaSession.setPositionState({ duration: MUS_EL.duration || 0, position: Math.min(MUS_EL.currentTime || 0, MUS_EL.duration || 0), playbackRate: MUS_EL.playbackRate || 1 }); } catch {}
@@ -1698,10 +1717,19 @@ function playContext(items, index, shuffle) {
 }
 MUS_EL.addEventListener('timeupdate', musState);
 MUS_EL.addEventListener('loadedmetadata', () => { const it = musItem(); const d = MUS_EL.duration; if (it && d && isFinite(d) && d > 0 && !it.durationMs) { it.durationMs = Math.round(d * 1000); store.upsert('items', it); } musState(); });
-MUS_EL.addEventListener('play', () => { PS.playing = true; musMeta(); updatePlayerDOM(); const KA = P()?.KeepAlive; if (KA) KA.start().catch(() => {}); });
-MUS_EL.addEventListener('pause', () => { PS.playing = false; updatePlayerDOM(); if (!musSeeking) { const KA = P()?.KeepAlive; if (KA) KA.stop().catch(() => {}); } });
+MUS_EL.addEventListener('play', () => { PS.playing = true; musMeta(); updatePlayerDOM(); remoteUpdate(true); });
+MUS_EL.addEventListener('pause', () => { PS.playing = false; updatePlayerDOM(); if (!musSeeking) remoteUpdate(false); });
 MUS_EL.addEventListener('ended', () => { if (PS.repeat === 2) { musSeek(0); musPlay(); } else musStep(1); });
 MUS_EL.addEventListener('error', () => { const it = musItem(); if (it) alert('Αδυναμία φόρτωσης ήχου: ' + it.title); });
+const KA0 = P()?.KeepAlive;
+if (KA0 && KA0.addListener) KA0.addListener('remote', e => {
+  const a = e && e.action;
+  if (a === 'play') musPlay();
+  else if (a === 'pause' || a === 'stop') musPause();
+  else if (a === 'next') musStep(1);
+  else if (a === 'prev') musStep(-1);
+  else if (a === 'seek') musSeek((e.positionMs || 0) / 1000);
+});
 if (navigator.mediaSession) {
   try {
     navigator.mediaSession.setActionHandler('play', () => musPlay());
@@ -1713,7 +1741,6 @@ if (navigator.mediaSession) {
     navigator.mediaSession.setActionHandler('seekforward', d => musSeek((MUS_EL.currentTime || 0) + ((d && d.seekOffset) || 10)));
   } catch {}
 }
-function applyState(o) { musState(); }
 function curDur() { const c = Q[PS.index]; return (PS.durationMs > 0 ? PS.durationMs : 0) || (c && durCache[c.id]) || (c && c.durationMs) || 0; }
 function paintSeek() {
   const dur = curDur();
@@ -1789,7 +1816,7 @@ function miniBarHTML() {
   if (!Q.length) return '';
   if (world === 'music' && mSel === 'now') return '';
   const cur = Q[PS.index];
-  return '<div class="minibar" id="minibar"' + (prefs.miniY != null ? ' style="top:' + prefs.miniY + 'px;bottom:auto"' : '') + '><button class="mbbody" id="mb_body">' +
+  return '<div class="minibar" id="minibar"' + (Number.isFinite(+prefs.miniY) ? ' style="top:' + Math.max(56, Math.min(window.innerHeight - 64, Math.round(+prefs.miniY))) + 'px;bottom:auto"' : '') + '><button class="mbbody" id="mb_body">' +
     '<span class="mbart" id="mb_cover">' + (cur && cur.coverPath ? '<img src="' + esc(conv(cur.coverPath)) + '" alt="">' : NOTE_SVG) + '</span>' +
     '<span id="mb_title">' + esc(cur ? cur.title : '') + '</span></button>' +
     '<button class="icon-btn" id="mb_play" aria-label="Play/Pause">' + ICON_PLAY + '</button>' +
@@ -1832,8 +1859,8 @@ function wirePlayer() {
   on('pp_next', 'onclick', () => musStep(1));
   on('pp_back', 'onclick', () => jump(-10000));
   on('pp_fwd', 'onclick', () => jump(10000));
-  on('pp_shuf', 'onclick', () => { PS.shuffle = !PS.shuffle; Pl()?.setShuffle({ on: PS.shuffle }); updatePlayerDOM(); });
-  on('pp_rep', 'onclick', () => { PS.repeat = (PS.repeat + 1) % 3; Pl()?.setRepeat({ mode: PS.repeat }); updatePlayerDOM(); });
+  on('pp_shuf', 'onclick', () => { PS.shuffle = !PS.shuffle; updatePlayerDOM(); });
+  on('pp_rep', 'onclick', () => { PS.repeat = (PS.repeat + 1) % 3; updatePlayerDOM(); });
   const hearBind = (id, ev, fn) => { const el = document.getElementById(id); if (el) el[ev] = fn; };
   hearBind('hr_sones', 'oninput', e => {
     const v = parseFloat(e.target.value);
@@ -1880,19 +1907,11 @@ function wirePlayer() {
     sk.onpointerup = up;
     sk.onpointercancel = up;
   }
-  on('hr_open', 'onclick', () => { openCab.mset = true; drawerOpen = true; render(); });
-  on('pp_sleep', 'onclick', e => {
-    const opts = [0, 15, 30, 45];
-    sleepMin = opts[(opts.indexOf(sleepMin) + 1) % opts.length];
-    clearTimeout(sleepTimer);
-    if (sleepMin) sleepTimer = setTimeout(() => { musPause(); sleepMin = 0; const el = document.getElementById('pp_sleep'); if (el) el.textContent = 'Ύπνος: off'; }, sleepMin * 60000);
-    e.target.textContent = 'Ύπνος: ' + (sleepMin ? sleepMin + '′' : 'off');
-  });
   on('np_open', 'onclick', () => { mSel = 'now'; render(); renderQueue(); renderRecent(); updatePlayerDOM(); });
   on('mfav', 'onclick', () => { mSel = 'favorites'; render(); });
   on('mrepo_open', 'onclick', () => { mSel = null; render(); });
   on('m_back', 'onclick', () => { mSel = mSel === 'now' ? (mReturn || null) : null; mReturn = null; render(); });
-  const ms = (k, v) => { prefs = savePrefs({ music: { ...(prefs.music || {}), [k]: v } }); const pl = Pl(); if (pl && k === 'focusPause') pl.setFocus({ on: v }); };
+  const ms = (k, v) => { prefs = savePrefs({ music: { ...(prefs.music || {}), [k]: v } }); };
   on('ms_shuf', 'onchange', e => ms('shuffleDefault', e.target.checked));
   on('ms_rep', 'onchange', e => ms('repeatDefault', parseInt(e.target.value, 10) || 0));
   on('ms_sleep', 'onchange', e => ms('sleepDefault', parseInt(e.target.value, 10) || 0));
@@ -1913,6 +1932,7 @@ document.addEventListener('click', e => {
     playContext(list, Math.max(0, list.findIndex(x => x.id === r.dataset.recent)), PS.shuffle);
   }
 });
-const pl0 = Pl();
 
 render();
+try { P()?.KeepAlive?.bootOk({ items: store.data.items.length }); } catch {}
+if (window.__INTRANET_TEST__) window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q };
