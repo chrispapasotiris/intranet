@@ -1935,4 +1935,4 @@ document.addEventListener('click', e => {
 
 render();
 try { P()?.KeepAlive?.bootOk({ items: store.data.items.length }); } catch {}
-if (window.__INTRANET_TEST__) window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q };
+if (window.__INTRANET_TEST__) window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); } };

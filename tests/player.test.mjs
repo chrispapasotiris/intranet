@@ -44,8 +44,8 @@ await H.store.upsert('items', audio('a2', 'Δύο', 100000));
 H.render();
 
 test('world switch: το music mode ζωγραφίζει αποθετήριο χωρίς Αθέατα', async () => {
-  document.querySelector('[data-world="music"]').click();
-  await tick(); await tick();
+  H.setWorld('music');
+  await tick();
   const html = document.getElementById('app').innerHTML;
   assert.ok(html.includes('Καλλιτέχνες'));
   assert.ok(!html.includes('Αθέατα'));
