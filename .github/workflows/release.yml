@@ -51,10 +51,15 @@ jobs:
           cargo run --release --manifest-path rust/intranet-core/Cargo.toml --bin pqtool verify "$VK" SHA256SUMS "$(cat SHA256SUMS.mldsa)"
         env:
           PQ_SIGNING_KEY: ${{ secrets.PQ_SIGNING_KEY }}
+      - name: Σημειώσεις έκδοσης από CHANGELOG
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          awk -v v="$V" '$0 ~ "^## "v {f=1;next} /^## /{f=0} f' CHANGELOG.md > /tmp/notes.md
+          [ -s /tmp/notes.md ] || echo "Έκδοση $V" > /tmp/notes.md
       - name: Release με APK
         run: |
           gh release create "$GITHUB_REF_NAME" \
             android/app/build/outputs/apk/release/app-release.apk SHA256SUMS SHA256SUMS.mldsa \
-            --title "Intranet $GITHUB_REF_NAME" --generate-notes
+            --title "Intranet $GITHUB_REF_NAME" --notes-file /tmp/notes.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -15,6 +15,7 @@ import { buildMusicRepo, musicList } from './core/musicrepo.js';
 import { sonesToPhon, phonToSones, compGains, allowedSeconds, weekKey } from './core/loudness.js';
 import { makeQueue } from './core/queue.js';
 import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, hexRgb } from './core/theme.js';
+import { updaterBadge, wireUpdater } from './updater.js';
 
 let app = document.getElementById('app');
 const overlayRoot = document.createElement('div');
@@ -186,6 +187,7 @@ const ICON_MOON = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 
 const ICON_BOOKMARK = '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
 const ICON_NOTE = '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/></svg>';
 const ICON_COL = '<svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M4 7l2-3h5l2 3"/><path d="M9 12h6"/></svg>';
+const ICON_UPDATE = '<svg viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4"/><path d="M5 19h14"/></svg>';
 const ICON_CLOCK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>';
 
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -251,6 +253,7 @@ function render() {
     '<button class="icon-btn' + (feedKind === 'image' ? ' on' : '') + '" id="modeimage" aria-label="Εικόνες">' + ICON_IMG + '</button>' +
     '<button class="icon-btn fav' + (feedKind === 'fav' ? ' on' : '') + '" id="modefav" aria-label="Αγαπημένα">' + ICON_STAR + (favCount() ? '<span class="badge" id="favbadge">' + favCount() + '</span>' : '') + '</button>' +
     '<button class="icon-btn heart' + (mSel === 'favorites' ? ' on' : '') + '" id="mfav" aria-label="Αγαπημένα τραγούδια">' + ICON_HEART + '</button>' +
+    '<button class="icon-btn" id="upbtn" aria-label="Έλεγχος ενημέρωσης">' + ICON_UPDATE + '<span id="upbadge">' + updaterBadge() + '</span></button>' +
     '<button class="icon-btn" id="themebtn" aria-label="Εναλλαγή θέματος">' + (prefs.theme === 'light' ? ICON_MOON : ICON_SUN) + '</button>' +
     '</div></div>' +
     '<div class="filterrow">' +
@@ -350,6 +353,7 @@ function render() {
   app.innerHTML = __html.slice(0, __cut);
   overlayRoot.innerHTML = __html.slice(__cut);
   wire();
+  wireUpdater();
   bindSlots();
   bindResume();
   if (viewer) bindGestures();

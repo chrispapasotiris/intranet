@@ -390,3 +390,30 @@ html[data-world="visual"] #mfav { display: none; }
 @keyframes eqb { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
 .qtime { font-variant-numeric: tabular-nums; color: var(--accent-hi); font-size: .75rem; flex: 0 0 auto; }
 @media (prefers-reduced-motion: reduce) { .eq i { animation: none; transform: scaleY(.6); } }
+/*Updater: προσωρινή συγκατάθεση δικτύου + live πρόοδος, στη δική μας παλέτα */
+#upbadge:empty{display:none}
+#upbadge{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#e0a458;box-shadow:0 0 6px #e0a458}
+#upbtn{position:relative}
+.upscrim{position:fixed;inset:0;background:rgba(10,12,13,.66);backdrop-filter:blur(2px);z-index:90}
+.uppanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,430px);max-height:80vh;display:flex;flex-direction:column;background:#191d21;color:#f2ecf7;border:1px solid #12808c;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 1px rgba(18,128,140,.25);z-index:91;overflow:hidden}
+.uphead{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:linear-gradient(90deg,#12808c22,#e0a45822);border-bottom:1px solid #12808c55}
+.uphead strong{font-size:15px;letter-spacing:.02em}
+.upx{background:none;border:0;color:#f2ecf7;font-size:20px;line-height:1;cursor:pointer;padding:2px 6px}
+.upbody{padding:14px;overflow-y:auto;font-size:13.5px;line-height:1.55;scrollbar-width:thin;scrollbar-color:#12808c #10141a}
+.upbody::-webkit-scrollbar{width:8px}
+.upbody::-webkit-scrollbar-track{background:#10141a}
+.upbody::-webkit-scrollbar-thumb{background:#12808c;border-radius:4px}
+.upbody::-webkit-scrollbar-thumb:hover{background:#e0a458}
+.upbar{height:8px;background:#10141a;border:1px solid #12808c44;border-radius:5px;overflow:hidden;margin:10px 0 6px}
+.upbar span{display:block;height:100%;width:0;background:linear-gradient(90deg,#12808c,#e0a458);transition:width .2s}
+.upfoot{display:flex;gap:8px;justify-content:flex-end;padding:12px 14px;border-top:1px solid #12808c33}
+.upnote{color:#e0a458;font-size:12px;margin-top:8px}
+/*Updater: spinner ελέγχου/εγκατάστασης + κάρτα προσφοράς (χωρίς μπάρα όταν δεν κατεβάζει) */
+.uprow{display:flex;align-items:center;gap:10px}
+.upspin{width:18px;height:18px;flex:none;border-radius:50%;border:2px solid #12808c44;border-top-color:#e0a458;animation:upspin .8s linear infinite}
+@keyframes upspin{to{transform:rotate(360deg)}}
+.upoffer{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
+.upoffer strong{color:#e0a458;font-size:15px}
+.upoffer span{color:#9fb3bb;font-size:12px}
+.upnotes{margin:6px 0;color:#dfe7ea;font-size:12.5px;max-height:110px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#12808c #10141a}
+.upask{margin-top:10px;color:#f2ecf7;font-weight:600}
