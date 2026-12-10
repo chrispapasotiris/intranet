@@ -19,7 +19,7 @@ const strict = {
   'no-import-assign': 'error', 'no-self-assign': 'error', 'no-undef': 'error'
 };
 export default [
-  { ignores: ['android/**', 'node_modules/**', 'scripts/**'] },
+  { ignores: ['ui/vendor/**', 'android/**', 'node_modules/**', 'scripts/**'] },
   { files: ['ui/**/*.js'], languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: browser }, rules: strict },
   { files: ['tests/**/*.mjs', 'eslint.config.mjs'], languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...browser, process: 'readonly', require: 'readonly', module: 'readonly', __dirname: 'readonly' } }, rules: { ...strict, 'no-undef': 'off' } }
 ];

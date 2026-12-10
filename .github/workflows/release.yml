@@ -43,10 +43,18 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - run: sha256sum android/app/build/outputs/apk/release/app-release.apk > SHA256SUMS
+      - uses: dtolnay/rust-toolchain@stable
+      - name: ML-DSA υπογραφή + επαλήθευση των SHA256SUMS
+        run: |
+          cargo run --release --manifest-path rust/intranet-core/Cargo.toml --bin pqtool sign "$PQ_SIGNING_KEY" SHA256SUMS > SHA256SUMS.mldsa
+          VK=$(python3 -c 'import json;print(json.load(open("ui/release-vk.json"))["vk"])')
+          cargo run --release --manifest-path rust/intranet-core/Cargo.toml --bin pqtool verify "$VK" SHA256SUMS "$(cat SHA256SUMS.mldsa)"
+        env:
+          PQ_SIGNING_KEY: ${{ secrets.PQ_SIGNING_KEY }}
       - name: Release με APK
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            android/app/build/outputs/apk/release/app-release.apk SHA256SUMS \
+            android/app/build/outputs/apk/release/app-release.apk SHA256SUMS SHA256SUMS.mldsa \
             --title "Intranet $GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
