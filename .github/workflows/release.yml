@@ -33,6 +33,8 @@ jobs:
         run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - name: Hash του decoded keystore (σύγκριση με τοπικό)
+        run: sha256sum android/app/release.keystore
       - name: Signed APK
         run: cd android && ./gradlew assembleRelease --no-daemon
         env:
