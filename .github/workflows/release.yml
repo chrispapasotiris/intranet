@@ -21,8 +21,14 @@ jobs:
           java-version: 17
       - name: Android SDK (preinstalled sdkmanager, όχι setup-android)
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager --install "platforms;android-35" "platforms;android-34" "build-tools;35.0.0" "build-tools;34.0.0" > /dev/null
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SM=$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1)
+          if [ -z "$SM" ]; then echo "Δεν βρέθηκε sdkmanager στο $SDK"; exit 1; fi
+          echo "sdkmanager=$SM"
+          yes | "$SM" --licenses > /dev/null
+          "$SM" --install "platforms;android-35" "platforms;android-34" "build-tools;35.0.0" "build-tools;34.0.0" > /dev/null
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "$(dirname "$SM")" >> "$GITHUB_PATH"
       - name: Keystore από secret
         run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
         env:
