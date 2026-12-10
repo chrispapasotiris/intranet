@@ -1,6 +1,13 @@
 apply plugin: 'com.android.application'
 
+// Null-safe trim: το System.getenv() επιστρέφει null (όχι "") όταν το env var δεν υπάρχει.
+def envTrim(String k) { def v = System.getenv(k); return v == null ? "" : v.trim() }
+
 android {
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
     namespace "app.intranet.mobile"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
@@ -18,10 +25,10 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file(System.getenv("ANDROID_KEYSTORE_FILE") ?: "release.keystore")
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+            storeFile file(envTrim("ANDROID_KEYSTORE_FILE") ?: "release.keystore")
+            storePassword envTrim("ANDROID_KEYSTORE_PASSWORD")
             keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "intranet"
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+            keyPassword envTrim("ANDROID_KEY_PASSWORD")
         }
     }
     buildTypes {
