@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', { url: 'https://localhost/', pretendToBeVisual: true });
+const w = dom.window;
+const def = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+def('window', w); def('document', w.document); def('navigator', w.navigator);
+def('localStorage', w.localStorage); def('matchMedia', w.matchMedia ? w.matchMedia.bind(w) : () => ({ matches: false }));
+def('requestAnimationFrame', cb => setTimeout(() => cb(performance.now()), 0));
+def('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
+def('Audio', class { constructor() { this.paused = true; } addEventListener() {} removeEventListener() {} load() {} play() { return Promise.resolve(); } pause() {} });
+def('MediaMetadata', class { constructor(o) { Object.assign(this, o); } });
+def('alert', () => {}); def('confirm', () => true);
+w.Capacitor = { Plugins: {}, convertFileSrc: p => p };
+w.__INTRANET_TEST__ = true;
+await import('../ui/app.js');
+const H = w.__intranet;
+const NOW = new Date().toISOString();
+test('κακόβουλο id από backup δεν σπάει τα attributes (attribute-injection XSS)', async () => {
+  const evil = 'x" onclick="window.__pwned=1" data-z="';
+  await H.store.upsert('creators', { id: 'c1', username: 'Δοκιμή', categoryId: null, deleted: false, createdAt: NOW, updatedAt: NOW });
+  await H.store.upsert('items', { id: evil, kind: 'audio', creatorId: 'c1', title: 't', filePath: '/lib/a.mp3', durationMs: 1000, starred: true, deleted: false, tags: [], notes: '', collectionIds: [], positionMs: 0, watchLater: false, thumbPath: '', seenAt: '', ocrText: '', coverPath: '', album: '', lastPlayedAt: '', createdAt: NOW, updatedAt: NOW });
+  H.render();
+  const html = document.getElementById('app').innerHTML + (document.getElementById('overlayroot') || {}).innerHTML;
+  assert.ok(!html.includes('onclick="window.__pwned'), 'το injected event handler δεν πρέπει να υπάρχει');
+  assert.equal(w.__pwned, undefined);
+});

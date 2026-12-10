@@ -5,10 +5,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Clone (sha256-safe)
-        run: git clone --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+        run: git clone "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
+      - name: CVE σε runtime εξαρτήσεις (fail-closed)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Secrets σε ΟΛΟ το ιστορικό
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npm run lint
       - run: for f in ui/*.js ui/core/*.js; do node --check "$f"; done
       - run: npm test

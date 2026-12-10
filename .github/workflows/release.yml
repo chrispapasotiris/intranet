@@ -4,6 +4,8 @@ on:
     tags: ['v*']
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -42,6 +44,14 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: SBOM
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+          syft dir:. -o spdx-json=SBOM.spdx.json
+      - name: Build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: android/app/build/outputs/apk/release/app-release.apk
       - run: sha256sum android/app/build/outputs/apk/release/app-release.apk > SHA256SUMS
       - uses: dtolnay/rust-toolchain@stable
       - name: ML-DSA υπογραφή + επαλήθευση των SHA256SUMS
@@ -59,7 +69,7 @@ jobs:
       - name: Release με APK
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            android/app/build/outputs/apk/release/app-release.apk SHA256SUMS SHA256SUMS.mldsa \
+            android/app/build/outputs/apk/release/app-release.apk SHA256SUMS SHA256SUMS.mldsa SBOM.spdx.json \
             --title "Intranet $GITHUB_REF_NAME" --notes-file /tmp/notes.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

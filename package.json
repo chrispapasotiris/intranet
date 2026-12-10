@@ -1,10 +1,10 @@
 {
   "name": "intranet",
-  "version": "1.2.1",
+  "version": "1.2.3",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/model.test.mjs tests/store.test.mjs tests/dedupe.test.mjs tests/classify.test.mjs tests/urls.test.mjs tests/prefs.test.mjs tests/links.test.mjs tests/search.test.mjs tests/queue.test.mjs tests/collections.test.mjs tests/theme.test.mjs tests/share.test.mjs tests/crypto.test.mjs tests/sharefeed.test.mjs tests/audio.test.mjs tests/musicrepo.test.mjs tests/loudness.test.mjs tests/player.test.mjs tests/updatedigest.test.mjs tests/pq.test.mjs tests/updater.test.mjs tests/smoke.test.mjs",
+    "test": "node --test tests/attrxss.test.mjs tests/audio.test.mjs tests/classify.test.mjs tests/collections.test.mjs tests/crypto.test.mjs tests/dedupe.test.mjs tests/links.test.mjs tests/loudness.test.mjs tests/model.test.mjs tests/musicrepo.test.mjs tests/player.test.mjs tests/pq.test.mjs tests/prefs.test.mjs tests/queue.test.mjs tests/restore.test.mjs tests/search.test.mjs tests/share.test.mjs tests/sharefeed.test.mjs tests/smoke.test.mjs tests/store.test.mjs tests/textxss.test.mjs tests/theme.test.mjs tests/updatedigest.test.mjs tests/updater.test.mjs tests/updaterxss.test.mjs tests/urls.test.mjs",
     "sync": "cap sync android",
     "apk": "cap sync android && cd android && ./gradlew assembleDebug --no-daemon -Dorg.gradle.workers.max=2",
     "phone": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk && bash scripts/smoke.sh",

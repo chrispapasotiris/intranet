@@ -243,9 +243,9 @@ function render() {
     (searchOpen
       ? '<div class="searchwrap"><input id="q" type="text" placeholder="Όνομα δημιουργού…" value="' + esc(query) + '" autocomplete="off">' +
         '<div class="suggest">' + (sugg.length
-          ? sugg.map(c => '<button data-open="' + c.id + '">' + esc(c.username) + (catName(c.categoryId) ? ' <span class="muted">· ' + esc(catName(c.categoryId)) + '</span>' : '') + '</button>').join('')
+          ? sugg.map(c => '<button data-open="' + esc(c.id) + '">' + esc(c.username) + (catName(c.categoryId) ? ' <span class="muted">· ' + esc(catName(c.categoryId)) + '</span>' : '') + '</button>').join('')
           : '<div class="muted">' + (query.trim() ? 'Κανένας δημιουργός ταιριάζει.' : 'Πληκτρολόγησε για προτάσεις.') + '</div>') +
-        (itemSugg.length ? '<div class="grp">Υλικό</div>' + itemSugg.map(i => '<button data-openitem="' + i.id + '">' + (i.kind === 'image' ? '▣ ' : '▶ ') + esc(cleanTitle(i)) + ' <span class="muted">· ' + esc((creator(i.creatorId) || {}).username || '—') + '</span></button>').join('') : '') +
+        (itemSugg.length ? '<div class="grp">Υλικό</div>' + itemSugg.map(i => '<button data-openitem="' + esc(i.id) + '">' + (i.kind === 'image' ? '▣ ' : '▶ ') + esc(cleanTitle(i)) + ' <span class="muted">· ' + esc((creator(i.creatorId) || {}).username || '—') + '</span></button>').join('') : '') +
         '</div></div>'
       : '<div class="brand" id="brand">Intranet</div>') +
     '<button class="icon-btn" id="searchbtn" aria-label="Αναζήτηση">' + ICON_SEARCH + '</button>' +
@@ -257,7 +257,7 @@ function render() {
     '<button class="icon-btn" id="themebtn" aria-label="Εναλλαγή θέματος">' + (prefs.theme === 'light' ? ICON_MOON : ICON_SUN) + '</button>' +
     '</div></div>' +
     '<div class="filterrow">' +
-    '<div class="worldseg">' + WORLDS.map(x => '<button class="wseg' + (world === x.id ? ' on' : '') + '" data-world="' + x.id + '">' + x.label + '</button>').join('') + '</div>' +
+    '<div class="worldseg">' + WORLDS.map(x => '<button class="wseg' + (world === x.id ? ' on' : '') + '" data-world="' + esc(x.id) + '">' + x.label + '</button>').join('') + '</div>' +
     (world === 'visual' ? '<button class="chip" id="catbtn">' + (catFilter ? esc(catName(catFilter) || 'Κατηγορία') : 'Κατηγορία') + '</button>' : '') +
     ((!cur && !colId) ? '<button class="chip" id="seentgl">' + (hubOnlyUnseen ? 'Αθέατα' : 'Όλα') + '</button>' : '') +
     (cur && cur.categoryId ? '<button class="chip amber" id="uncat" title="Αφαίρεση από κατηγορία">× ' + esc(catName(cur.categoryId)) + '</button>' : '') +
@@ -310,7 +310,7 @@ function render() {
       '<div class="row"><button class="btn" id="intgo">Έλεγχος ακεραιότητας</button></div><div id="intout"></div>') +
     cabinet('hist', 'Ιστορικό',
       '<p class="muted">Σημεία επαναφοράς: κάθε συγχώνευση, διαγραφή ή εισαγωγή backup αφήνει ένα στιγμιότυπο της βιβλιοθήκης. Πάτα ένα για να γυρίσεις σε εκείνη τη στιγμή — τα αρχεία στον δίσκο δεν αλλάζουν, μόνο η οργάνωση.</p>' +
-      '<div class="catlist">' + store.snapshots.slice().sort((x, y) => y.at.localeCompare(x.at)).map(sn => '<button data-snaprestore="' + sn.id + '">' + esc(sn.reason) + ' · ' + esc(sn.at.slice(0, 16).replace('T', ' ')) + '<span class="muted">' + ((sn.data.items || []).filter(i => !i.deleted).length) + ' αντικ.</span></button>').join('') + '</div>') +
+      '<div class="catlist">' + store.snapshots.slice().sort((x, y) => y.at.localeCompare(x.at)).map(sn => '<button data-snaprestore="' + esc(sn.id) + '">' + esc(sn.reason) + ' · ' + esc(sn.at.slice(0, 16).replace('T', ' ')) + '<span class="muted">' + ((sn.data.items || []).filter(i => !i.deleted).length) + ' αντικ.</span></button>').join('') + '</div>') +
     cabinet('colors', 'Χρώματα',
       '<p class="muted">Τέσσερα κανάλια, όπως στο Warframe. Επεξεργάζεσαι την παλέτα του τρέχοντος κόσμου — η μουσική και τα βίντεο/εικόνες έχουν ανεξάρτητα χρώματα.</p>' +
       CHANNELS.map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary · πεδίο', secondary: 'Secondary · κείμενο', tertiary: 'Tertiary · τονισμός', emissive: 'Emissive · λάμψη' })[k] + '</span>' +
@@ -322,7 +322,7 @@ function render() {
     cabinet('cols', 'Συλλογές',
       '<input type="text" id="newcolname" placeholder="όνομα συλλογής">' +
       '<div class="row"><button class="btn" id="addcol">Δημιουργία</button></div>' +
-      '<div class="catlist">' + store.live('collections').map(c => '<button data-colopen="' + c.id + '">' + esc(c.name) + '<span class="muted">' + store.live('items').filter(i => inCol(i, c.id)).length + '</span></button>').join('') + '</div>') +
+      '<div class="catlist">' + store.live('collections').map(c => '<button data-colopen="' + esc(c.id) + '">' + esc(c.name) + '<span class="muted">' + store.live('items').filter(i => inCol(i, c.id)).length + '</span></button>').join('') + '</div>') +
     cabinet('link', 'Καθαρισμός συνδέσμου',
       '<input type="text" id="linkin" placeholder="https://…">' +
       '<div class="row"><button class="btn" id="linkgo">Φιλτράρισμα</button></div>' +
@@ -330,11 +330,11 @@ function render() {
     cabinet('repo', 'Αποθετήριο',
       world === 'music'
         ? '<div class="catlist">' + buildMusicRepo(store.data).artists.map(a => '<button data-mopen="artist:' + a.id + '">' + esc(a.name) + '<span class="muted">' + a.count + '</span></button>').join('') + '</div>'
-        : '<div class="catlist">' + store.live('creators').filter(c => store.live('items').some(i => i.creatorId === c.id && i.kind !== 'audio')).slice().sort((a, b) => a.username.localeCompare(b.username, 'el')).map(c => '<button data-open="' + c.id + '">' + esc(c.username) + '<span class="muted">' + store.live('items').filter(i => i.creatorId === c.id && i.kind !== 'audio').length + '</span></button>').join('') + '</div>') +
+        : '<div class="catlist">' + store.live('creators').filter(c => store.live('items').some(i => i.creatorId === c.id && i.kind !== 'audio')).slice().sort((a, b) => a.username.localeCompare(b.username, 'el')).map(c => '<button data-open="' + esc(c.id) + '">' + esc(c.username) + '<span class="muted">' + store.live('items').filter(i => i.creatorId === c.id && i.kind !== 'audio').length + '</span></button>').join('') + '</div>') +
     cabinet('cats', 'Κατηγορίες',
       '<input type="text" id="newcat" placeholder="όνομα κατηγορίας">' +
       '<div class="row"><button class="btn" id="addcat">Δημιουργία</button></div>' +
-      '<div class="catlist">' + cats.map(c => '<button data-cat="' + c.id + '" class="' + (catFilter === c.id ? 'on' : '') + '">' + esc(c.name) + '<span class="muted">' + store.live('creators').filter(x => x.categoryId === c.id).length + ' δημιουργοί</span></button>').join('') + '</div>') +
+      '<div class="catlist">' + cats.map(c => '<button data-cat="' + esc(c.id) + '" class="' + (catFilter === c.id ? 'on' : '') + '">' + esc(c.name) + '<span class="muted">' + store.live('creators').filter(x => x.categoryId === c.id).length + ' δημιουργοί</span></button>').join('') + '</div>') +
     '</div>' +
 
     (catPanel ? catPanelView() : '') +
@@ -370,7 +370,7 @@ function render() {
 const VISUAL_CABS = ['add', 'cats', 'later', 'prefs'];
 function cabinet(key, title, body) {
   if (world === 'music' && VISUAL_CABS.includes(key)) return '';
-  return '<div class="cabinet"><button data-cab="' + key + '">' + title + '<span>' + (openCab[key] ? '−' : '+') + '</span></button>' +
+  return '<div class="cabinet"><button data-cab="' + esc(key) + '">' + title + '<span>' + (openCab[key] ? '−' : '+') + '</span></button>' +
     '<div class="body"' + (openCab[key] ? '' : ' hidden') + '>' + body + '</div></div>';
 }
 
@@ -389,16 +389,16 @@ function hubView() {
 }
 
 function linkBar(i) {
-  if (i.url) return '<button class="linkbtn" data-share="' + i.id + '" title="' + esc(i.url) + '">' + ICON_SHARE + '<span class="lt">' + esc(shortUrl(i.url)) + '</span></button>';
-  return '<button class="linkbtn add" data-addlink="' + i.id + '">' + ICON_PLUS + '<span class="lt">Σύνδεσμος</span></button>';
+  if (i.url) return '<button class="linkbtn" data-share="' + esc(i.id) + '" title="' + esc(i.url) + '">' + ICON_SHARE + '<span class="lt">' + esc(shortUrl(i.url)) + '</span></button>';
+  return '<button class="linkbtn add" data-addlink="' + esc(i.id) + '">' + ICON_PLUS + '<span class="lt">Σύνδεσμος</span></button>';
 }
 
 function slotHTML(i) {
   const c = creator(i.creatorId);
   const who = c ? c.username : '—';
-  const star = '<button class="star' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
-    '<button class="tlater' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + i.id + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
-    '<button class="tcol' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>';
+  const star = '<button class="star' + (i.starred ? ' on' : '') + '" data-star="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
+    '<button class="tlater' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + esc(i.id) + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
+    '<button class="tcol' + (i.watchLater ? ' on' : '') + '" data-later="' + esc(i.id) + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>';
   const meta = '<div class="meta"><span class="t"><strong>' + esc(who) + '</strong> · ' + esc(cleanTitle(i)) + '</span>' + linkBar(i) + '</div>';
   if (i.kind === 'image') {
     const cls = feedKind === 'image' ? 'hslot' : 'slot';
@@ -407,7 +407,7 @@ function slotHTML(i) {
   }
   return '<section class="slot"><div class="frame">' + star +
     '<video controls playsinline preload="metadata" src="' + esc(conv(i.filePath)) + '"></video>' +
-    '<button class="fs" data-fs="' + i.id + '" aria-label="Πλήρης οθόνη">' + ICON_FS + '</button>' + meta + '</div></section>';
+    '<button class="fs" data-fs="' + esc(i.id) + '" aria-label="Πλήρης οθόνη">' + ICON_FS + '</button>' + meta + '</div></section>';
 }
 
 function mountHub() {
@@ -474,7 +474,7 @@ function bindSlots() {
       const n = favCount();
       const badge = document.getElementById('favbadge');
       if (badge) badge.textContent = n;
-      else if (n) { const mb = document.getElementById('modefav'); if (mb) mb.insertAdjacentHTML('beforeend', '<span class="badge" id="favbadge">' + n + '</span>'); }
+      else if (n) { const mb = document.getElementById('modefav'); if (mb) mb.insertAdjacentHTML('beforeend', '<span class="badge" id="favbadge">' + esc(n) + '</span>'); }
       if (feedKind === 'fav' && !i.starred) { const sl = b.closest('.slot, .hslot'); if (sl) sl.remove(); }
     };
   });
@@ -579,10 +579,10 @@ function tileHTML(i) {
       (i.positionMs > 1000 ? '<span class="resbadge">συνέχεια ' + fmtDur(i.positionMs) + '</span>' : '') +
       (i.seenAt ? '<span class="seenbadge">✓</span>' : '');
   return '<figure class="gcell">' +
-    '<div class="gmedia" data-view="' + i.id + '" role="button" tabindex="0">' + media +
-    '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
-    '<button class="tlater' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + i.id + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
-    '<button class="tcol' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>' +
+    '<div class="gmedia" data-view="' + esc(i.id) + '" role="button" tabindex="0">' + media +
+    '<button class="tstar' + (i.starred ? ' on' : '') + '" data-star="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
+    '<button class="tlater' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + esc(i.id) + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
+    '<button class="tcol' + (i.watchLater ? ' on' : '') + '" data-later="' + esc(i.id) + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>' +
     '</div>' +
     '<figcaption class="gname">' + esc(cleanTitle(i)) + '</figcaption></figure>';
 }
@@ -657,8 +657,8 @@ function catPanelView() {
     '<p class="muted">Φίλτρο προβολής' + (cur ? ' · σύνδεση με «' + esc(cur.username) + '»' : '') + '</p>' +
     '<div class="catlist">' +
     '<button data-filter="" class="' + (!catFilter ? 'on' : '') + '">Όλες</button>' +
-    cats.map(c => '<button data-filter="' + c.id + '" class="' + (catFilter === c.id ? 'on' : '') + '">' + esc(c.name) +
-      (cur ? '<span class="btn small" data-assign="' + c.id + '">' + (cur.categoryId === c.id ? 'συνδεδεμένη' : 'σύνδεση') + '</span>' : '') +
+    cats.map(c => '<button data-filter="' + esc(c.id) + '" class="' + (catFilter === c.id ? 'on' : '') + '">' + esc(c.name) +
+      (cur ? '<span class="btn small" data-assign="' + esc(c.id) + '">' + (cur.categoryId === c.id ? 'συνδεδεμένη' : 'σύνδεση') + '</span>' : '') +
       '</button>').join('') +
     (cur && cur.categoryId ? '<button data-assign="">Καμία σύνδεση</button>' : '') +
     '</div><div class="row"><button class="btn" id="catclose">Κλείσιμο</button></div></div></div>';
@@ -671,14 +671,14 @@ function viewerView() {
   return '<div class="viewer" id="viewer"><button class="icon-btn x" id="vclose">✕</button>' +
     (i.kind === 'image'
       ? '<img src="' + esc(conv(i.filePath)) + '" alt="">'
-      : '<div class="vwrap"><video controls autoplay playsinline' + (i.thumbPath ? ' poster="' + esc(conv(i.thumbPath)) + '"' : '') + ' data-resume="' + i.id + '" src="' + esc(conv(i.filePath)) + '"></video>' +
+      : '<div class="vwrap"><video controls autoplay playsinline' + (i.thumbPath ? ' poster="' + esc(conv(i.thumbPath)) + '"' : '') + ' data-resume="' + esc(i.id) + '" src="' + esc(conv(i.filePath)) + '"></video>' +
         '<div class="gest" id="gest"></div><div class="gtoast" id="gtoast"></div></div>') +
     '<div class="vbar"><span class="t"><strong>' + esc(c ? c.username : '—') + '</strong> · ' + esc(cleanTitle(i)) +
     ((i.tags || []).length ? '<span class="tagrow">' + i.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</span>' : '') + '</span>' +
-    '<button class="icon-btn' + (i.watchLater ? ' on' : '') + '" data-later="' + i.id + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>' +
-    '<button class="icon-btn" data-editmeta="' + i.id + '" aria-label="Σημείωση και tags">' + ICON_NOTE + '</button>' +
-    '<button class="star vstar' + (i.starred ? ' on' : '') + '" data-star="' + i.id + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
-    '<button class="icon-btn' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + i.id + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
+    '<button class="icon-btn' + (i.watchLater ? ' on' : '') + '" data-later="' + esc(i.id) + '" aria-label="Θα το δω">' + ICON_CLOCK + '</button>' +
+    '<button class="icon-btn" data-editmeta="' + esc(i.id) + '" aria-label="Σημείωση και tags">' + ICON_NOTE + '</button>' +
+    '<button class="star vstar' + (i.starred ? ' on' : '') + '" data-star="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_STAR + '</button>' +
+    '<button class="icon-btn' + ((i.collectionIds || []).length ? ' on' : '') + '" data-save="' + esc(i.id) + '" aria-label="Αποθήκευση σε συλλογή">' + ICON_BOOKMARK + '</button>' +
     linkBar(i) + '</div></div>';
 }
 
@@ -904,7 +904,7 @@ function wire() {
     const c = store.live('collections').find(x => x.id === colId);
     if (!c) return;
     const n = store.live('items').filter(i => inCol(i, c.id)).length;
-    const r = await ask('<h2>Διαγραφή «' + esc(c.name) + '»</h2><p class="muted">' + n + ' αντικείμενα χάνουν την ένταξή τους· τα αρχεία και τα αγαπημένα μένουν.</p><div class="row"><button class="btn danger" data-v="yes">Διαγραφή</button><button class="btn" data-v="">Άκυρο</button></div>');
+    const r = await ask('<h2>Διαγραφή «' + esc(c.name) + '»</h2><p class="muted">' + esc(n) + ' αντικείμενα χάνουν την ένταξή τους· τα αρχεία και τα αγαπημένα μένουν.</p><div class="row"><button class="btn danger" data-v="yes">Διαγραφή</button><button class="btn" data-v="">Άκυρο</button></div>');
     if (r.v !== 'yes') return;
     const snap = await store.snapshot('delete-collection');
     for (const i of store.live('items').filter(x => inCol(x, c.id))) {
@@ -1128,7 +1128,7 @@ async function moveCreator() {
   if (!others.length) { alert('Δεν υπάρχει άλλος δημιουργός.'); return; }
   const r = await ask('<h2>Μεταφορά περιεχομένου «' + esc(c.username) + '»</h2>' +
     '<p class="muted">Όλα τα αρχεία του πάνε στον φάκελο άλλου δημιουργού.</p>' +
-    '<div class="catlist">' + others.map(o => '<button data-v="' + o.id + '">' + esc(o.username) + '</button>').join('') + '</div>' +
+    '<div class="catlist">' + others.map(o => '<button data-v="' + esc(o.id) + '">' + esc(o.username) + '</button>').join('') + '</div>' +
     '<div class="row"><button class="btn" data-v="">Άκυρο</button></div>');
   if (!r.v) return;
   const target = creator(r.v);
@@ -1455,12 +1455,12 @@ function exportAudioHTML() {
   const artists = buildMusicRepo(store.data).artists;
   return '<p class="muted">Αντίγραφο ή μεταφορά των ήχων πίσω σε φάκελο της επιλογής σου, με επαλήθευση SHA-256. Η μεταφορά σβήνει από τη βιβλιοθήκη μόνο αφού γραφτεί και ελεγχθεί το αρχείο.</p>' +
     '<div class="row"><span class="muted">Καλλιτέχνης</span><select id="mx_art"><option value="all">Όλοι</option>' +
-    artists.map(a => '<option value="' + a.id + '">' + esc(a.name) + ' (' + a.count + ')</option>').join('') + '</select></div>' +
+    artists.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + ' (' + a.count + ')</option>').join('') + '</select></div>' +
     '<div class="row"><button class="btn small" id="mx_copy">Αντιγραφή πίσω</button><button class="btn small warn" id="mx_move">Μεταφορά πίσω</button></div>';
 }
 function mergeHTML() {
   const artists = buildMusicRepo(store.data).artists;
-  const opts = artists.map(a => '<option value="' + a.id + '">' + esc(a.name) + ' (' + a.count + ')</option>').join('');
+  const opts = artists.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + ' (' + a.count + ')</option>').join('');
   return '<p class="muted">Αν ένας φάκελος σπάσε σε πολλούς καλλιτέχνες, ένωσέ τους εδώ. Τα αρχεία μένουν στη θέση τους· αλλάζει μόνο η ένταξη.</p>' +
     '<div class="row"><span class="muted">Από</span><select id="mg_src">' + opts + '</select></div>' +
     '<div class="row"><span class="muted">Προς</span><select id="mg_dst">' + opts + '</select></div>' +
@@ -1592,7 +1592,7 @@ function musicWorld() {
     return '<main><div class="music">' +
       '<div class="row listback"><button class="btn icononly" id="m_back" aria-label="Πίσω">‹</button><span class="muted">' + list.length + ' κομμάτια</span></div>' +
       '<div class="row"><button class="btn small" id="mx_copy2">Αντιγραφή πίσω</button><button class="btn small warn" id="mx_move2">Μεταφορά πίσω</button></div>' +
-      '<div class="queue mlist">' + list.map((i, k) => '<div class="qrow"><button class="qmain" data-mplay="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span><span class="muted">' + fmtDur(i.durationMs) + '</span></button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + i.id + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('') + '</div></div></main>';
+      '<div class="queue mlist">' + list.map((i, k) => '<div class="qrow"><button class="qmain" data-mplay="' + esc(k) + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span><span class="muted">' + fmtDur(i.durationMs) + '</span></button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('') + '</div></div></main>';
   }
   const rows = mTab === 'artists'
     ? repo.artists.map(a => '<button class="qrow" data-mopen="artist:' + a.id + '"><span class="qt">' + esc(a.name) + '</span><span class="muted">' + a.count + '</span></button>')
@@ -1786,14 +1786,14 @@ function renderQueue() {
   const sig = Q.map(i => i.id + (i.starred ? '*' : '')).join(',') + '|' + PS.index;
   if (sig === qSig) return;
   qSig = sig;
-  box.innerHTML = Q.map((i, k) => '<div class="qrow' + (k === PS.index ? ' on' : '') + '"><button class="qmain" data-qidx="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span>' + (k === PS.index ? '<span class="eq" id="q_eq"><i></i><i></i><i></i></span><span class="qtime" id="q_time">' + fmtDur(PS.positionMs) + '</span>' : '<span class="muted">' + fmtDur(i.durationMs) + '</span>') + '</button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + i.id + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('');
+  box.innerHTML = Q.map((i, k) => '<div class="qrow' + (k === PS.index ? ' on' : '') + '"><button class="qmain" data-qidx="' + esc(k) + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span>' + (k === PS.index ? '<span class="eq" id="q_eq"><i></i><i></i><i></i></span><span class="qtime" id="q_time">' + fmtDur(PS.positionMs) + '</span>' : '<span class="muted">' + fmtDur(i.durationMs) + '</span>') + '</button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('');
   bindMusic();
 }
 function renderRecent() {
   const box = document.getElementById('pp_recent');
   if (!box) return;
   const rec = store.live('items').filter(i => i.kind === 'audio' && i.lastPlayedAt).sort((a, b) => b.lastPlayedAt.localeCompare(a.lastPlayedAt)).slice(0, 8);
-  box.innerHTML = rec.length ? '<span class="muted">Πρόσφατα:</span>' + rec.map(i => '<button class="btn small" data-recent="' + i.id + '">' + esc(i.title) + '</button>').join('') : '';
+  box.innerHTML = rec.length ? '<span class="muted">Πρόσφατα:</span>' + rec.map(i => '<button class="btn small" data-recent="' + esc(i.id) + '">' + esc(i.title) + '</button>').join('') : '';
 }
 function musicScreen() {
   return '<main><div class="music">' +
@@ -1939,4 +1939,11 @@ document.addEventListener('click', e => {
 
 render();
 try { P()?.KeepAlive?.bootOk({ items: store.data.items.length }); } catch {}
-if (window.__INTRANET_TEST__) window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); } };
+if (window.__INTRANET_TEST__) window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); },
+  setViewer: v => { viewer = v; render(); },
+  exportNow: async pass => { const j = await sealBackup(store.exportData()); return pass ? encryptBackup(j, pass) : j; },
+  importNow: async (text, pass) => {
+    const j = await decryptBackup(text, pass || '');
+    const d = await openBackup(j);
+    await store.replaceAll(d, 'restore');
+  } };

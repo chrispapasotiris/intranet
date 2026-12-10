@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', { url: 'https://localhost/', pretendToBeVisual: true });
+const w = dom.window;
+const def = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+def('window', w); def('document', w.document); def('navigator', w.navigator);
+def('localStorage', w.localStorage); def('matchMedia', w.matchMedia ? w.matchMedia.bind(w) : () => ({ matches: false }));
+def('requestAnimationFrame', cb => setTimeout(() => cb(performance.now()), 0));
+def('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
+def('Audio', class { constructor() { this.paused = true; } addEventListener() {} removeEventListener() {} load() {} play() { return Promise.resolve(); } pause() {} });
+def('MediaMetadata', class { constructor(o) { Object.assign(this, o); } });
+def('alert', () => {}); def('confirm', () => true);
+w.Capacitor = { Plugins: {}, convertFileSrc: p => p };
+w.__INTRANET_TEST__ = true;
+await import('../ui/app.js');
+const H = w.__intranet;
+const NOW = new Date().toISOString();
+const item = (id, kind, extra = {}) => Object.assign({ id, kind, creatorId: 'c1', title: 'Τίτλος ' + id, filePath: '/lib/' + id + (kind === 'audio' ? '.mp3' : '.mp4'), durationMs: 1000, starred: false, deleted: false, tags: ['ενα', 'δυο'], notes: 'σημείωση <b>όχι markup</b>', collectionIds: ['col1'], positionMs: 500, watchLater: true, thumbPath: '', seenAt: '', ocrText: 'κείμενο ocr', coverPath: '', album: 'Α', lastPlayedAt: '', createdAt: NOW, updatedAt: NOW }, extra);
+await H.store.upsert('creators', { id: 'c1', username: 'Δημιουργός', categoryId: 'cat1', deleted: false, createdAt: NOW, updatedAt: NOW });
+await H.store.upsert('categories', { id: 'cat1', name: 'Κατηγορία', color: '#12808c', deleted: false, createdAt: NOW, updatedAt: NOW });
+await H.store.upsert('collections', { id: 'col1', name: 'Συλλογή', deleted: false, createdAt: NOW, updatedAt: NOW });
+await H.store.upsert('items', item('a1', 'audio'));
+await H.store.upsert('items', item('v1', 'video'));
+await H.store.upsert('items', item('i1', 'image'));
+await H.store.upsert('items', item('l1', 'link', { filePath: '', url: 'https://example.com/x' }));
+await H.store.upsert('items', item('dead', 'audio', { deleted: true }));
+await H.store.setLink('sha-test', { url: 'https://example.com/x', itemId: 'l1' });
+const before = JSON.stringify(H.store.exportData());
+const snapsBefore = H.store.snapshots.length;
+
+test('restore drill: export → wipe → import = πανομοιότυπη βιβλιοθήκη (κρυπτογραφημένο)', async () => {
+  const enc = await H.exportNow('κωδικός-drill');
+  await H.store.replaceAll({ creators: [], categories: [], items: [], links: [], collections: [] }, 'wipe-drill');
+  assert.equal(H.store.live('items').length, 0);
+  await H.importNow(enc, 'κωδικός-drill');
+  assert.equal(JSON.stringify(H.store.exportData()), before);
+  assert.ok(H.store.snapshots.length > snapsBefore, 'το restore αφήνει στιγμιότυπο');
+  assert.equal(H.store.live('items').some(i => i.id === 'dead'), false, 'τα tombstones μένει tombstones');
+});
+test('λάθος κωδικός → απόρριψη ΧΩΡΙΣ να αγγίξει τη βιβλιοθήκη', async () => {
+  const enc = await H.exportNow('κωδικός-drill');
+  const snap = JSON.stringify(H.store.exportData());
+  await assert.rejects(() => H.importNow(enc, 'λάθος'));
+  assert.equal(JSON.stringify(H.store.exportData()), snap);
+});
+test('plain backup round-trip χωρίς κωδικό', async () => {
+  const plain = await H.exportNow('');
+  await H.store.replaceAll({ creators: [], categories: [], items: [], links: [], collections: [] }, 'wipe2');
+  await H.importNow(plain, '');
+  assert.equal(JSON.stringify(H.store.exportData()), before);
+});

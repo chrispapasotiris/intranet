@@ -4,6 +4,7 @@
 import init, { pq_dsa_verify } from './vendor/intranet-core/intranet_core.js';
 import { releaseAssetDigest } from './core/updatedigest.js';
 import { APP_VERSION } from './version.js';
+import { esc } from './core/escape.js';
 const REPO = 'chrispapasotiris/intranet';
 const U = () => window.Capacitor?.Plugins?.IntranetUpdater;
 const S = { open: false, stage: 'consent', msg: '', offer: null, received: 0, total: 0 };
@@ -11,7 +12,7 @@ let ready = null;
 function core() {
   if (!ready) ready = (async () => {
     const url = new URL('./vendor/intranet-core/intranet_core_bg.wasm', import.meta.url);
-    if (typeof window === 'undefined') {
+    if (globalThis.process && globalThis.process.versions && globalThis.process.versions.node) {
       const { readFile } = await import('node:fs/promises');
       const { fileURLToPath } = await import('node:url');
       await init(await readFile(fileURLToPath(url)));
@@ -49,12 +50,12 @@ function panel() {
     body = 'Το Intranet είναι <strong>offline</strong>. Για να ελέγξει αν υπάρχει ενημέρωση χρειάζεται <strong>προσωρινή</strong> πρόσβαση στο διαδίκτυο. Μόλις ολοκληρωθεί ο έλεγχος ή η λήψη, η σύνδεση <strong>κόβεται αυτόματα</strong>.<div class="upnote">Έκδοση τώρα: ' + APP_VERSION + '</div>';
     foot = '<button class="btn small" id="upno">Όχι</button><button class="btn small" id="upyes">Ναι, έλεγχος τώρα</button>';
   } else if (S.stage === 'checking') {
-    body = '<div class="uprow"><div class="upspin"></div><div id="upmsg">' + S.msg + '</div></div>';
+    body = '<div class="uprow"><div class="upspin"></div><div id="upmsg">' + esc(S.msg) + '</div></div>';
     foot = '<button class="btn small warn" id="upcancel">Ακύρωση</button>';
   } else if (S.stage === 'offer') {
     const o = S.offer;
-    body = '<div class="upoffer"><strong>Νέα έκδοση ' + o.tag + '</strong><span>τώρα ' + APP_VERSION + '</span></div>' +
-      (o.notes ? '<p class="upnotes">' + o.notes + '</p>' : '') +
+    body = '<div class="upoffer"><strong>Νέα έκδοση ' + esc(o.tag) + '</strong><span>τώρα ' + APP_VERSION + '</span></div>' +
+      (o.notes ? '<p class="upnotes">' + esc(o.notes) + '</p>' : '') +
       '<div class="upnote">' + (o.size > 0 ? (o.size / 1048576).toFixed(1) + ' MB · ' : '') + 'υπογραφή ML-DSA OK · digest OK</div>' +
       '<div class="upask">Θες να κάνεις ενημέρωση τώρα;</div>';
     foot = '<button class="btn small" id="upno">Όχι τώρα</button><button class="btn small" id="upgo">Ενημέρωση τώρα</button>';
@@ -62,7 +63,7 @@ function panel() {
     body = '<div id="upmsg">' + S.msg + '</div><div class="upbar"><span id="upfill"></span></div><div class="upnote" id="upmb"></div>';
     foot = '<button class="btn small warn" id="upcancel">Ακύρωση</button>';
   } else if (S.stage === 'installing') {
-    body = '<div class="uprow"><div class="upspin"></div><div id="upmsg">' + S.msg + '</div></div>';
+    body = '<div class="uprow"><div class="upspin"></div><div id="upmsg">' + esc(S.msg) + '</div></div>';
     foot = '';
   } else {
     body = '<div id="upmsg">' + S.msg + '</div><div class="upnote">Η πρόσβαση στο διαδίκτυο είναι πλέον κλειστή.</div>';

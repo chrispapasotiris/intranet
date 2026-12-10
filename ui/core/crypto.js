@@ -7,7 +7,7 @@ function ensure() {
   if (!ready) {
     ready = (async () => {
       const url = new URL('../vendor/intranet-core/intranet_core_bg.wasm', import.meta.url);
-      if (typeof window === 'undefined') {
+      if (globalThis.process && globalThis.process.versions && globalThis.process.versions.node) {
         const { readFile } = await import('node:fs/promises');
         const { fileURLToPath } = await import('node:url');
         await init(await readFile(fileURLToPath(url)));
