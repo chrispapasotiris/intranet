@@ -1,0 +1,15 @@
+[package]
+name = "intranet-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sha2 = "0.10"
+aes-gcm = "0.10"
+pbkdf2 = "0.12"
+rand = "0.8"
+serde_json = "1"
+base64 = "0.22"
+
+[lib]
+crate-type = ["rlib"]
