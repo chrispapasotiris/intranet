@@ -35,6 +35,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(SafeListenPlugin.class);
     registerPlugin(KeepAlivePlugin.class);
     registerPlugin(IntranetUpdaterPlugin.class);
+    registerPlugin(IntranetSyncServerPlugin.class);
     ShareInPlugin.pending = getIntent();
     captureDeepLink(getIntent());
     super.onCreate(savedInstanceState);

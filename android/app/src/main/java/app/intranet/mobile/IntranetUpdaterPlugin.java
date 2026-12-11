@@ -552,11 +552,11 @@ public class IntranetUpdaterPlugin extends Plugin {
         }).start();
     }
 
-    /** Μόνο http://ιδιωτική-IPv4:port/orbit-sync/<token>. */
+    /** Μόνο http://ιδιωτική-IPv4:port/intranet-sync/<token>. */
     private boolean isLanSyncUrl(String url) {
         if (url == null) return false;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-            "^http://(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}):(\\d{2,5})/orbit-sync/[A-Za-z0-9_-]{16,64}$").matcher(url);
+            "^http://(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3}):(\\d{2,5})/intranet-sync/[A-Za-z0-9_-]{16,64}$").matcher(url);
         if (!m.matches()) return false;
         int a = Integer.parseInt(m.group(1)), b = Integer.parseInt(m.group(2));
         int c = Integer.parseInt(m.group(3)), d = Integer.parseInt(m.group(4));
