@@ -24,6 +24,8 @@ await H.store.upsert('items', { id: 'v1', kind: 'video', creatorId: 'c1', title:
 test('viewer: τίτλος/σημειώσεις/OCR/tags δεν εκτελούνται ως markup', async () => {
   H.setViewer('v1');
   const html = document.getElementById('app').innerHTML + (document.getElementById('overlayroot') || { innerHTML: '' }).innerHTML;
-  assert.ok(!html.includes('onerror="window.__pwned'), 'καμία injected event handler');
+  assert.ok(!html.includes('<img src=x'), 'καμία injected ετικέτα στο markup');
+  assert.equal(document.querySelector('img[src="x"]'), null, 'κανένα injected στοιχείο στο DOM');
+  assert.equal(document.querySelector('[onerror]'), null, 'κανένα injected event handler');
   assert.equal(w.__pwned, undefined);
 });
