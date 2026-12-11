@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import init, { pq_dsa_keygen, pq_dsa_sign } from '../ui/vendor/intranet-core/intranet_core.js';
-await init(await readFile(fileURLToPath(new URL('../ui/vendor/intranet-core/intranet_core_bg.wasm', import.meta.url))));
+await init({ module_or_path: await readFile(fileURLToPath(new URL('../ui/vendor/intranet-core/intranet_core_bg.wasm', import.meta.url))) });
 const dom = new JSDOM('<!doctype html><html><body><div id="overlayroot"></div><button id="upbtn"><span id="upbadge"></span></button></body></html>', { url: 'https://localhost/' });
 const w = dom.window;
 const def = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });

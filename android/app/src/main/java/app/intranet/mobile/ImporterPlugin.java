@@ -457,4 +457,29 @@ public class ImporterPlugin extends Plugin {
     for (byte x : b) s.append(String.format("%02x", x));
     return s.toString();
   }
+
+    @PluginMethod
+    public void fileOp(PluginCall call) {
+        String op = call.getString("op", "");
+        com.getcapacitor.JSArray list = call.getArray("list");
+        java.io.File base = getContext().getExternalFilesDir(null);
+        JSObject res = new JSObject();
+        com.getcapacitor.JSArray done = new com.getcapacitor.JSArray();
+        try {
+            String bp = base.getCanonicalPath() + java.io.File.separator;
+            for (int i = 0; i < list.length(); i++) {
+                org.json.JSONObject o = list.getJSONObject(i);
+                java.io.File from = new java.io.File(o.getString("from"));
+                java.io.File to = new java.io.File(o.getString("to"));
+                if (!from.getCanonicalPath().startsWith(bp) || !to.getCanonicalPath().startsWith(bp)) throw new Exception("Εκτός φακέλου εφαρμογής");
+                if (op.equals("trash")) { if (!from.renameTo(to)) throw new Exception("Αποτυχία μετακίνησης στον κάδο"); }
+                else if (op.equals("untrash")) { if (!to.renameTo(from)) throw new Exception("Αποτυχία επαναφοράς από τον κάδο"); }
+                else if (op.equals("purge")) { to.delete(); }
+                else throw new Exception("Άγνωστη λειτουργία");
+                done.put(o);
+            }
+            res.put("done", done);
+            call.resolve(res);
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
 }

@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { savePrefs } from '../ui/core/prefs.js';
+const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', { url: 'https://localhost/', pretendToBeVisual: true });
+const w = dom.window;
+const def = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+def('window', w); def('document', w.document); def('navigator', w.navigator);
+def('localStorage', w.localStorage); def('matchMedia', w.matchMedia ? w.matchMedia.bind(w) : () => ({ matches: false }));
+def('requestAnimationFrame', cb => setTimeout(() => cb(performance.now()), 0));
+def('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
+def('MutationObserver', w.MutationObserver || class { observe() {} disconnect() {} takeRecords() { return []; } });
+def('ResizeObserver', w.ResizeObserver || class { observe() {} unobserve() {} disconnect() {} });
+def('Audio', class { constructor() { this.paused = true; this.readyState = 0; } addEventListener() {} removeEventListener() {} load() {} play() { return Promise.resolve(); } pause() {} });
+def('MediaMetadata', class { constructor(o) { Object.assign(this, o); } });
+def('alert', () => {}); def('confirm', () => true);
+w.Capacitor = { Plugins: {}, convertFileSrc: p => p };
+w.__INTRANET_TEST__ = true;
+savePrefs({ ui: { world: 'music', mTab: 'albums', feedKind: 'video' } });
+await import('../ui/app.js');
+test('boot: μπαίνει στο τελευταίο επιλεγμένο world, όχι πάντα visual', () => {
+  assert.equal(document.documentElement.dataset.world, 'music');
+});
+test('boot: η παλέτα είναι του music mode χωρίς να χρειάζεται εναλλαγή', async () => {
+  const H = w.__intranet;
+  const boot = document.documentElement.style.cssText;
+  H.setWorld('visual');
+  H.setWorld('music');
+  assert.equal(boot, document.documentElement.style.cssText);
+});

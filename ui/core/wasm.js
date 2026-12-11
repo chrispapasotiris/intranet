@@ -7,8 +7,8 @@ export function core() {
     if (globalThis.process && globalThis.process.versions && globalThis.process.versions.node) {
       const { readFile } = await import('node:fs/promises');
       const { fileURLToPath } = await import('node:url');
-      await init(await readFile(fileURLToPath(url)));
-    } else await init(url);
+      await init({ module_or_path: await readFile(fileURLToPath(url)) });
+    } else await init({ module_or_path: url });
     return api;
   })();
   return ready;

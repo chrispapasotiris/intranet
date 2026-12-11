@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import init, { pq_dsa_keygen, pq_dsa_sign, pq_dsa_verify } from '../ui/vendor/intranet-core/intranet_core.js';
-await init(await readFile(fileURLToPath(new URL('../ui/vendor/intranet-core/intranet_core_bg.wasm', import.meta.url))));
+await init({ module_or_path: await readFile(fileURLToPath(new URL('../ui/vendor/intranet-core/intranet_core_bg.wasm', import.meta.url))) });
 test('ML-DSA: υπογραφή/επαλήθευση release payload', () => {
   const kp = JSON.parse(pq_dsa_keygen());
   const msg = new TextEncoder().encode('sha256sums payload');

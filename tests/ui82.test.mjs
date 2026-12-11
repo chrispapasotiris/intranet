@@ -33,7 +33,7 @@ test('swipe-dismiss: κρύβεται, η μουσική συνεχίζει, und
   H.dismissMini();
   assert.equal(H.miniHidden(), true);
   assert.equal(document.getElementById('minibar'), null);
-  assert.ok(document.getElementById('miniundo'), ' undo bar');
+  assert.ok(document.getElementById('undopill'), 'undo pill');
   assert.equal(H.PS.playing !== undefined, true);
   H.undoMini();
   assert.equal(H.miniHidden(), false);

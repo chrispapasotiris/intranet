@@ -1,3 +1,4 @@
+import { parseLRC, lyricsViewHTML } from './lyrics.js';
 import { Store } from './core/store.js';
 import { memoryAdapter } from './core/memory-adapter.js';
 import { idbAdapter } from './storage-idb.js';
@@ -12,6 +13,7 @@ import { extractUrl } from './core/share.js';
 import { encryptBackup, decryptBackup } from './core/crypto.js';
 import { buildSharePayload } from './core/sharefeed.js';
 import { buildMusicRepo, musicList } from './core/musicrepo.js';
+import { taxonomies, createTaxon, assignTaxon, tracksForTaxon, taxonCounts, removeTaxon } from './core/taxonomy.js';
 import { sonesToPhon, phonToSones, compGains, allowedSeconds, weekKey } from './core/loudness.js';
 import { makeQueue } from './core/queue.js';
 import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, hexRgb } from './core/theme.js';
@@ -134,6 +136,8 @@ for (const i of store.data.items) {
 if (fix.length) await store.bulkUpsert('items', fix);
 const cfix=[];
 for (const c of store.data.creators) {
+  if (!Array.isArray(c.genreIds)) { c.genreIds = []; c.updatedAt = new Date().toISOString(); await store.upsert('creators', c); }
+  if (!Array.isArray(c.langIds)) { c.langIds = []; c.updatedAt = new Date().toISOString(); await store.upsert('creators', c); }
   if (c.username.includes('/')) {
     c.username = c.username.split('/').filter(Boolean).pop() || c.username;
     c.updatedAt = new Date().toISOString();
@@ -188,6 +192,10 @@ const ICON_MOON = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 
 const ICON_BOOKMARK = '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
 const ICON_NOTE = '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/></svg>';
 const ICON_COL = '<svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M4 7l2-3h5l2 3"/><path d="M9 12h6"/></svg>';
+const ICON_IMPORT = '<svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>';
+const ICON_LYRICS = '<svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>';
+const ICON_PENCIL = '<svg viewBox="0 0 24 24"><path d="M4 20l4-1L20 7l-3-3L5 16l-1 4z"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>';
 const ICON_SYNC = '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.6-5.7L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-13.6 5.7L4 16"/><path d="M4 20v-4h4"/></svg>';
 const ICON_UPDATE = '<svg viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4"/><path d="M5 19h14"/></svg>';
 const ICON_CLOCK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>';
@@ -230,6 +238,18 @@ function favCount() { return store.live('items').filter(i => i.starred && isMedi
 function closeSearch() { if (searchOpen) { searchOpen = false; render(); } }
 function goHub() { currentId = null; colId = null; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); }
 
+function saveUi() {
+  prefs = savePrefs({ ui: { world, feedKind, mTab, mSel, currentId, colId } });
+}
+function restoreUi() {
+  const u = prefs.ui || {};
+  if (u.world === 'music' || u.world === 'visual') world = u.world;
+  if (['video', 'image', 'fav', 'later'].includes(u.feedKind)) feedKind = u.feedKind;
+  if (['artists', 'albums', 'playlists'].includes(u.mTab)) mTab = u.mTab;
+  if (u.currentId && store.data.creators.some(c => c.id === u.currentId && !c.deleted)) currentId = u.currentId;
+  if (u.colId && (u.colId === '__later' || store.live('collections').some(c => c.id === u.colId))) colId = u.colId;
+  if (u.mSel) mSel = u.mSel;
+}
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
   feedIO = activeIO = mo = spaceIO = null;
@@ -238,6 +258,7 @@ function render() {
   const sugg = query.trim() ? store.live('creators').filter(matches).slice(0, 8) : [];
   const itemSugg = query.trim() ? store.live('items').filter(i => isMedia(i) && itemMatches(i, query) && (world !== 'music' || i.kind === 'audio')).slice(0, 6) : [];
   document.documentElement.dataset.world = world;
+  applyTheme();
   let __html =
     '<div class="head"><div class="topbar">' +
     ((cur || colId) ? '<button class="icon-btn" id="homebtn" aria-label="Κεντρική ροή">' + ICON_BACK + '</button>' : '') +
@@ -293,7 +314,7 @@ function render() {
       '<label class="check"><input type="checkbox" id="encchk"> Κρυπτογράφηση αντιγράφου</label>' +
       '<input type="password" id="encpass" placeholder="κωδικός (για κρυπτογράφηση)">' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
-    (world === 'music' ? cabinet('mset', 'Ρυθμίσεις μουσικής', musicSettingsHTML()) + cabinet('mfix', 'Τακτοποίηση καλλιτεχνών', mergeHTML()) + cabinet('mexp', 'Εξαγωγή ήχων πίσω', exportAudioHTML()) : '') +
+    (world === 'music' ? cabinet('tax', 'Είδη & Γλώσσες', taxCabinetHTML()) + cabinet('mset', 'Ρυθμίσεις μουσικής', musicSettingsHTML()) + cabinet('mfix', 'Τακτοποίηση καλλιτεχνών', mergeHTML()) + cabinet('mexp', 'Εξαγωγή ήχων πίσω', exportAudioHTML()) : '') +
     cabinet('bridge', 'Σύνδεση με ρυθμό',
       '<label class="check"><input type="checkbox" id="br_en"' + (prefs.bridge && prefs.bridge.enabled ? ' checked' : '') + '> Ενεργή σύνδεση</label>' +
       '<div class="row"><span class="muted">Πηγή</span><select id="br_src">' +
@@ -357,6 +378,8 @@ function render() {
   overlayRoot.innerHTML = __html.slice(__cut);
   wire();
   wireUpdater();
+  bindTaxSelect();
+  wireTax();
   initSync({ store, render });
   wireSync();
   bindSlots();
@@ -370,6 +393,11 @@ function render() {
     clearTimeout(undoTimer);
     undoTimer = setTimeout(() => { undoSnap = null; const b = document.getElementById('undoBar'); if (b) b.remove(); }, 5000);
   }
+  saveUi();
+  const oroot = document.getElementById('overlayroot');
+  if (oroot) oroot.insertAdjacentHTML('beforeend', selFooterHTML());
+  mountLyricsAffordance();
+  mountLyricsPanel();
 }
 
 const VISUAL_CABS = ['add', 'cats', 'later', 'prefs'];
@@ -1383,8 +1411,6 @@ async function consumeShare() {
   }
 }
 setTimeout(consumeShare, 600);
-const AppP = P()?.App;
-if (AppP && AppP.addListener) AppP.addListener('resume', () => { consumeShare(); consumeDeepLink(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { consumeShare(); consumeDeepLink(); } });
 
 
@@ -1500,6 +1526,8 @@ function bindMusic() {
   document.querySelectorAll('[data-mheart]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleStar(b.dataset.mheart); const it = store.data.items.find(x => x.id === b.dataset.mheart); b.classList.toggle('on', !!(it && it.starred)); });
 }
 function selLabel() {
+  if (mSel && mSel.startsWith('genre:')) { const t = (store.data.categories || []).find(c => c.id === mSel.slice(6)); return t ? t.name : 'Είδος'; }
+  if (mSel && mSel.startsWith('lang:')) { const t = (store.data.categories || []).find(c => c.id === mSel.slice(5)); return t ? t.name : 'Γλώσσα'; }
   if (!mSel) return 'Μουσική';
   if (mSel === 'now') return 'Τώρα παίζει';
   if (mSel === 'favorites') return 'Αγαπημένα';
@@ -1573,7 +1601,7 @@ const listenTimer = setInterval(listenTick, 5000);
 if (listenTimer && typeof listenTimer.unref === 'function') listenTimer.unref();
 function musicSettingsHTML() {
   const m = prefs.music || {};
-  return '<label class="check"><input type="checkbox" id="ms_mini"' + (!prefs.miniHidden ? ' checked' : '') + '> Πλαίσιο αναπαραγωγής (minibar)</label>' +
+  return '<label class="check"><input type="checkbox" id="ms_mini"' + (!miniHidden ? ' checked' : '') + '> Πλαίσιο αναπαραγωγής (minibar)</label>' +
     '<label class="check"><input type="checkbox" id="ms_shuf"' + (m.shuffleDefault !== false ? ' checked' : '') + '> Τυχαία σειρά από προεπιλογή</label>' +
     '<div class="row"><span class="muted">Επανάληψη</span><select id="ms_rep"><option value="0">off</option><option value="1">όλα</option><option value="2">ένα</option></select></div>' +
     '<div class="row"><span class="muted">Ύπνος</span><select id="ms_sleep"><option value="0">off</option><option value="15">15′</option><option value="30">30′</option><option value="45">45′</option></select></div>' +
@@ -1594,14 +1622,16 @@ function musicWorld() {
   if (mSel === 'now') return musicScreen();
   const repo = buildMusicRepo(store.data);
   if (mSel) {
-    const list = musicList(store.data, mSel);
+    const list = mSel.startsWith('genre:') ? tracksForTaxon(store.data, 'genre', mSel.slice(6)) : mSel.startsWith('lang:') ? tracksForTaxon(store.data, 'lang', mSel.slice(5)) : musicList(store.data, mSel);
     return '<main><div class="music">' +
       '<div class="row listback"><button class="btn icononly" id="m_back" aria-label="Πίσω">‹</button><span class="muted">' + list.length + ' κομμάτια</span></div>' +
       '<div class="row"><button class="btn small" id="mx_copy2">Αντιγραφή πίσω</button><button class="btn small warn" id="mx_move2">Μεταφορά πίσω</button></div>' +
-      '<div class="queue mlist">' + list.map((i, k) => '<div class="qrow"><button class="qmain" data-mplay="' + esc(k) + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span><span class="muted">' + fmtDur(i.durationMs) + '</span></button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('') + '</div></div></main>';
+      selBannerHTML() + selBarHTML() + '<div class="queue mlist">' + list.map((i, k) => '<div class="qrow' + (sel.mode === 'tracks' && sel.ids.has(i.id) ? ' selon' : '') + '" data-mid="' + i.id + '"><button class="qmain" data-mplay="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span><span class="muted">' + fmtDur(i.durationMs) + '</span></button>' + (mSel && mSel.startsWith('artist:') ? '<button class="qedit" data-lyr-edit="' + esc(i.id) + '" aria-label="Χειροκίνητοι στίχοι">' + ICON_PENCIL + '</button>' : '') + '<button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button>' + (sel.mode === 'tracks' ? '<input type="checkbox" class="selcheck"' + (sel.ids.has(i.id) ? ' checked' : '') + ' tabindex="-1">' : '') + '</div>').join('') + '</div></div></main>';
   }
-  const rows = mTab === 'artists'
-    ? repo.artists.map(a => '<button class="qrow" data-mopen="artist:' + a.id + '"><span class="qt">' + esc(a.name) + '</span><span class="muted">' + a.count + '</span></button>')
+  const rows = mTab === 'genres' || mTab === 'langs'
+    ? taxonomies(store.data, mTab === 'genres' ? 'genre' : 'lang').map(t => '<button class="qrow" data-mopen="' + (mTab === 'genres' ? 'genre:' : 'lang:') + t.id + '"><span class="qt">' + esc(t.name) + '</span><span class="muted">' + taxonCounts(store.data, mTab === 'genres' ? 'genre' : 'lang')[t.id] + '</span></button>')
+    : mTab === 'artists'
+    ? repo.artists.map(a => '<button class="qrow' + (sel.mode === 'artists' && sel.ids.has(a.id) ? ' selon' : '') + '" data-mopen="artist:' + a.id + '"><span class="qt">' + esc(a.name) + '</span><span class="muted">' + a.count + '</span>' + (sel.mode === 'artists' ? '<input type="checkbox" class="selcheck"' + (sel.ids.has(a.id) ? ' checked' : '') + ' tabindex="-1">' : '') + '</button>')
     : mTab === 'albums'
       ? repo.albums.map(a => '<button class="qrow" data-mopen="album:' + esc(a.key) + '"><span class="qt">' + esc(a.name) + ' <span class="muted">· ' + esc(a.artist) + '</span></span><span class="muted">' + a.count + '</span></button>')
       : [{ fav: true }].concat(repo.playlists).map(p => p.fav
@@ -1613,9 +1643,11 @@ function musicWorld() {
     '<button class="stab' + (mTab === 'artists' ? ' on' : '') + '" data-mtab="artists">Καλλιτέχνες</button>' +
     '<button class="stab' + (mTab === 'albums' ? ' on' : '') + '" data-mtab="albums">Άλμπουμ</button>' +
     '<button class="stab' + (mTab === 'playlists' ? ' on' : '') + '" data-mtab="playlists">Playlists</button>' +
+    '<button class="stab' + (mTab === 'genres' ? ' on' : '') + '" data-mtab="genres">Είδη</button>' +
+    '<button class="stab' + (mTab === 'langs' ? ' on' : '') + '" data-mtab="langs">Γλώσσες</button>' +
     '</div>' +
     '<div class="row"><button class="btn small" data-mopen="all">Όλα (' + repo.all + ')</button></div>' +
-    '<div class="queue mlist">' + (rows.join('') || '<p class="muted empty2">Κενό μουσικό αποθετήριο. Εισαγωγή ήχων από το συρτάρι.</p>') + '</div></div></main>';
+    selBannerHTML() + selBarHTML() + '<div class="queue mlist">' + (rows.join('') || '<p class="muted empty2">Κενό μουσικό αποθετήριο. Εισαγωγή ήχων από το συρτάρι.</p>') + '</div></div></main>';
 }
 document.addEventListener('click', e => {
   const w = e.target.closest('[data-world]');
@@ -1643,6 +1675,7 @@ function musLoad(index, startMs, autoplay) {
   const it = Q[index];
   if (!it) return;
   PS.index = index;
+  miniHidden = false;
   musSeeking = false; musPending = null;
   MUS_EL.src = conv(it.filePath);
   MUS_EL.load();
@@ -1719,6 +1752,7 @@ function musMeta() {
 function playContext(items, index, shuffle) {
   if (!items.length) { alert('Δεν υπάρχουν ήχοι εδώ.'); return; }
   qSig = ''; coverSig = '';
+  miniHidden = false;
   Q = items.slice();
   PS.index = Math.max(0, Math.min(index, Q.length - 1));
   if (shuffle !== undefined) PS.shuffle = shuffle;
@@ -1794,7 +1828,7 @@ function renderQueue() {
   const sig = Q.map(i => i.id + (i.starred ? '*' : '')).join(',') + '|' + PS.index;
   if (sig === qSig) return;
   qSig = sig;
-  box.innerHTML = Q.map((i, k) => '<div class="qrow' + (k === PS.index ? ' on' : '') + '" data-qrow="' + k + '"><button class="qmain" data-qidx="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span>' + (k === PS.index ? '<span class="eq" id="q_eq"><i></i><i></i><i></i></span><span class="qtime" id="q_time">' + fmtDur(PS.positionMs) + '</span>' : '<span class="muted">' + fmtDur(i.durationMs) + '</span>') + '</button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + i.id + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('');
+  box.innerHTML = Q.map((i, k) => '<div class="qrow' + (k === PS.index ? ' on' : '') + '" data-qrow="' + k + '"><button class="qmain" data-qidx="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span>' + (k === PS.index ? '<span class="eq" id="q_eq"><i></i><i></i><i></i></span><span class="qtime" id="q_time">' + fmtDur(PS.positionMs) + '</span>' : '<span class="muted">' + fmtDur(i.durationMs) + '</span>') + '</button><button class="qtrash" data-qtrash="' + i.id + '" aria-label="Διαγραφή από τη συσκευή">' + ICON_TRASH + '</button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + i.id + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('');
   bindMusic();
   bindQueueDrag();
 }
@@ -1826,7 +1860,7 @@ function musicScreen() {
     '</div></main>';
 }
 function miniBarHTML() {
-  if (!Q.length || world !== 'music' || mSel === 'now' || prefs.miniHidden) return '';
+  if (!Q.length || world !== 'music' || mSel === 'now' || miniHidden) return '';
   const cur = Q[PS.index];
   return '<div class="minibar" id="minibar"' + (Number.isFinite(+prefs.miniY) ? ' style="top:' + Math.max(56, Math.min(window.innerHeight - 64, Math.round(+prefs.miniY))) + 'px;bottom:auto"' : '') + '><button class="mbbody" id="mb_body">' +
     '<span class="mbart" id="mb_cover">' + (cur && cur.coverPath ? '<img src="' + esc(conv(cur.coverPath)) + '" alt="">' : NOTE_SVG) + '</span>' +
@@ -1835,29 +1869,130 @@ function miniBarHTML() {
     '<button class="icon-btn" id="mb_next" aria-label="Επόμενο">' + ICON_NEXT + '</button></div>';
 }
 let miniUndoTimer = null;
+let miniHidden = false;
 function dismissMini() {
-  prefs = savePrefs({ miniHidden: true });
+  miniHidden = true;
   render();
   showMiniUndo();
 }
 function showMiniUndo() {
   if (typeof document === 'undefined') return;
-  document.getElementById('miniundo')?.remove();
-  const root = document.getElementById('overlayroot') || document.body;
-  const bar = document.createElement('div');
-  bar.className = 'undoBar'; bar.id = 'miniundo';
-  bar.innerHTML = '<span>Το πλαίσιο αναπαραγωγής κρύφτηκε — η μουσική συνεχίζει.</span><button class="btn small warn" id="miniundo_btn">Αναίρεση</button>';
-  root.appendChild(bar);
-  const btn = document.getElementById('miniundo_btn');
-  if (btn) btn.onclick = undoMini;
-  clearTimeout(miniUndoTimer);
-  miniUndoTimer = setTimeout(() => { const b = document.getElementById('miniundo'); if (b) b.remove(); }, 5000);
+  showUndoPill('Το πλαίσιο αναπαραγωγής κρύφτηκε — η μουσική συνεχίζει.', undoMini, 5000);
 }
 function undoMini() {
-  clearTimeout(miniUndoTimer);
-  const b = document.getElementById('miniundo'); if (b) b.remove();
-  prefs = savePrefs({ miniHidden: false });
+  miniHidden = false;
   render();
+}
+let purgeTimer = null;
+async function deleteTrack(id) {
+  const it = store.live('items').find(x => x.id === id);
+  if (!it) return;
+  const qi = Q.findIndex(x => x.id === id);
+  const wasPlaying = qi === PS.index;
+  const pos = qi;
+  if (qi >= 0) Q.splice(qi, 1);
+  if (qi >= 0 && PS.index > qi) PS.index--;
+  await store.delete('items', it.id);
+  let trashed = false;
+  const F = P()?.Importer;
+  if (it.filePath && F && F.fileOp) {
+    try { await F.fileOp({ op: 'trash', list: [{ from: it.filePath, to: it.filePath + '.trashed' }] }); trashed = true; } catch {}
+  }
+  saveQueue(); qSig = ''; renderQueue(); updatePlayerDOM();
+  if (wasPlaying) {
+    if (Q.length) { PS.index = Math.max(0, Math.min(PS.index, Q.length - 1)); musLoad(PS.index, 0, PS.playing); }
+    else musPause();
+  }
+  showUndoPill('Διαγράφηκε από τη συσκευή: ' + (it.title || ''), async () => {
+    clearTimeout(purgeTimer);
+    await store.undoDelete('items', id);
+    if (trashed && F) { try { await F.fileOp({ op: 'untrash', list: [{ from: it.filePath, to: it.filePath + '.trashed' }] }); } catch {} }
+    if (pos >= 0) Q.splice(Math.min(pos, Q.length), 0, it);
+    saveQueue(); qSig = ''; renderQueue(); updatePlayerDOM();
+  }, 6000);
+  purgeTimer = setTimeout(() => {
+    if (trashed && F) F.fileOp({ op: 'purge', list: [{ from: it.filePath, to: it.filePath + '.trashed' }] }).catch(() => {});
+  }, 6500);
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-qtrash]');
+  if (t) { e.stopPropagation(); deleteTrack(t.dataset.qtrash); }
+});
+function puff(el) {
+  const r = el.getBoundingClientRect();
+  const wrap = document.createElement('div');
+  wrap.className = 'smokewrap';
+  wrap.style.left = (r.left + r.width / 2) + 'px';
+  wrap.style.top = (r.top + r.height / 2) + 'px';
+  for (let i = 0; i < 12; i++) {
+    const sp = document.createElement('span');
+    sp.className = 'smoke';
+    const a = (Math.PI * 2 * i) / 12 + Math.random() * 0.6;
+    const d = 26 + Math.random() * 46;
+    sp.style.setProperty('--dx', (Math.cos(a) * d) + 'px');
+    sp.style.setProperty('--dy', (Math.sin(a) * d - 30) + 'px');
+    sp.style.setProperty('--sc', (0.7 + Math.random() * 1.5).toFixed(2));
+    sp.style.animationDelay = (Math.random() * 90) + 'ms';
+    wrap.appendChild(sp);
+  }
+  (document.getElementById('overlayroot') || document.body).appendChild(wrap);
+  el.classList.add('puffout');
+  setTimeout(() => el.remove(), 230);
+  setTimeout(() => wrap.remove(), 1000);
+}
+function attachUndoDismiss(el, remove) {
+  let sx = 0, dx = 0, moved = false, taps = 0, tapTimer = null;
+  el.style.touchAction = 'none';
+  el.onpointerdown = e => {
+    if (e.target.closest('button')) return;
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    sx = e.clientX; dx = 0; moved = false;
+    el.style.transition = 'none';
+  };
+  el.onpointermove = e => {
+    if (!el.hasPointerCapture || !el.hasPointerCapture(e.pointerId)) return;
+    dx = e.clientX - sx;
+    if (Math.abs(dx) > 6) moved = true;
+    if (moved) el.style.transform = 'translateX(calc(-50% + ' + dx + 'px))';
+  };
+  const up = () => {
+    const r = el.getBoundingClientRect();
+    const out = r.left < -4 || r.right > window.innerWidth + 4;
+    if (moved && out) {
+      const dir = dx < 0 ? -1 : 1;
+      el.style.transition = 'transform .2s ease-in, opacity .2s';
+      el.style.transform = 'translateX(calc(-50% + ' + (dir * (window.innerWidth + r.width)) + 'px))';
+      el.style.opacity = '0';
+      setTimeout(remove, 210);
+    } else {
+      el.style.transition = 'transform .26s cubic-bezier(.2,1.4,.4,1)';
+      el.style.transform = '';
+    }
+  };
+  el.onpointerup = up;
+  el.onpointercancel = up;
+  el.addEventListener('click', e => {
+    if (e.target.closest('button')) return;
+    taps++;
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => { taps = 0; }, 600);
+    if (taps >= 3) { taps = 0; puff(el); setTimeout(remove, 230); }
+  });
+}
+let undoPillTimer = null;
+function showUndoPill(text, onUndo, ms) {
+  document.getElementById('undopill')?.remove();
+  const root = document.getElementById('overlayroot') || document.body;
+  const bar = document.createElement('div');
+  bar.className = 'undopill'; bar.id = 'undopill';
+  bar.innerHTML = '<span>' + esc(text) + '</span><button class="btn small warn" id="undopill_btn">Αναίρεση</button>';
+  root.appendChild(bar);
+  const remove = () => { clearTimeout(undoPillTimer); bar.remove(); };
+  const btn = document.getElementById('undopill_btn');
+  if (btn) btn.onclick = async () => { remove(); await onUndo(); };
+  attachUndoDismiss(bar, remove);
+  clearTimeout(undoPillTimer);
+  undoPillTimer = setTimeout(remove, ms || 5000);
 }
 function saveQueue() {
   prefs = savePrefs({ queue: { ids: Q.map(i => i.id), index: PS.index, shuffle: PS.shuffle, repeat: PS.repeat } });
@@ -1874,6 +2009,7 @@ function restoreQueue() {
 }
 /* Μετακίνηση στην ουρά: INSERT όχι swap — οι υπόλοιποι μετατοπίζονται κατά μία. */
 function moveQueue(from, to) {
+  console.info('[intranet] moveQueue', from, to);
   if (from === to || from < 0 || to < 0 || from >= Q.length || to > Q.length) return;
   const playingId = Q[PS.index] ? Q[PS.index].id : null;
   const [it] = Q.splice(from, 1);
@@ -1884,6 +2020,218 @@ function moveQueue(from, to) {
   renderQueue(); updatePlayerDOM();
 }
 let qDrag = null;
+const sel = { mode: null, ids: new Set(), kind: 'genre' };
+function selKeys() {
+  if (sel.mode === 'artists') return store.live('creators').map(c => c.id);
+  const list = mSel && mSel.startsWith('genre:') ? tracksForTaxon(store.data, 'genre', mSel.slice(6)) : mSel && mSel.startsWith('lang:') ? tracksForTaxon(store.data, 'lang', mSel.slice(5)) : mSel ? musicList(store.data, mSel) : allAudio();
+  return list.map(i => i.id);
+}
+function selBannerHTML() {
+  if (!sel.mode) return '';
+  const label = sel.mode === 'artists' ? 'Καλλιτέχνες' : 'Τραγούδια';
+  return '<div class="selmode-banner" id="selmode_banner">Επιλογή ' + label + ' — <strong id="sel_count">' + sel.ids.size + '</strong> επιλεγμένα</div>';
+}
+
+function selFooterHTML() {
+  if (!sel.mode) return '';
+  return '<div class="selfooter" id="selfooter">' +
+    '<button class="btn small" id="sel_back">Πίσω</button>' +
+    '<button class="btn small" id="sel_apply">Σύνδεση</button>' +
+    '<button class="btn small" id="sel_cancel">Άκυρωση</button>' +
+    '</div>';
+}
+
+function updateSelCount() {
+  const el = document.getElementById('sel_count');
+  if (el) el.textContent = sel.ids.size;
+}
+
+function selBarHTML() {
+  if (!sel.mode) return '';
+  const keys = selKeys();
+  const all = keys.length && keys.every(k => sel.ids.has(k));
+  const opts = taxonomies(store.data, sel.kind).map(t => '<option value="' + t.id + '">' + esc(t.name) + '</option>').join('');
+  return '<div class="selbar"><div class="selrow">' +
+    '<select id="sel_kind"><option value="genre"' + (sel.kind === 'genre' ? ' selected' : '') + '>Είδος</option><option value="lang"' + (sel.kind === 'lang' ? ' selected' : '') + '>Γλώσσα</option></select>' +
+    '<select id="sel_taxon">' + opts + '</select>' +
+    '<label class="check selall"><input type="checkbox" id="sel_all"' + (all ? ' checked' : '') + '> Όλα</label></div>' +
+    '<div class="selrow selrow2"><input type="text" id="sel_newname" placeholder="νέο όνομα…"><span class="muted">' + sel.ids.size + ' επιλεγμένα</span></div></div>';
+}
+function selEnter(mode, keys) { sel.mode = mode; sel.ids = new Set(keys); render(); }
+function selExit() { sel.mode = null; sel.ids = new Set(); render(); }
+async function selApply() {
+  const kind = sel.kind;
+  let id = (document.getElementById('sel_taxon') || {}).value || '';
+  const newName = ((document.getElementById('sel_newname') || {}).value || '').trim();
+  if (newName) { const t = createTaxon(newName, kind); await store.upsert('categories', t); id = t.id; }
+  if (!id) { alert('Διάλεξε ή δημιούργησε ' + (kind === 'genre' ? 'είδος' : 'γλώσσα') + '.'); return; }
+  const r = assignTaxon(store.data, kind, id, sel.mode === 'artists' ? { creatorIds: [...sel.ids] } : { itemIds: [...sel.ids] });
+  for (const c of r.creators) if ((c.genreIds || []).includes(id) || (c.langIds || []).includes(id)) await store.upsert('creators', c);
+  for (const i of r.items) if ((i.genreIds || []).includes(id) || (i.langIds || []).includes(id)) await store.upsert('items', i);
+  selExit();
+}
+function taxCabinetHTML() {
+  const list = kind => taxonomies(store.data, kind).map(t => '<div class="row"><span class="qt">' + esc(t.name) + '</span><span class="muted">' + taxonCounts(store.data, kind)[t.id] + '</span><button class="btn small warn" data-taxdel="' + t.id + '">Διαγραφή</button></div>').join('') || '<p class="muted">Κανένα ακόμα.</p>';
+  return '<p class="muted">Είδη (pop/rock/…) και γλώσσες. Σύνδεση: κράτημα σε τραγούδι ή σε καλλιτέχνη → selection mode → Σύνδεση. Η σύνδεση σε καλλιτέχνη πιάνει όλο το περιεχόμενό του.</p>' +
+    '<div class="grp">Είδη</div>' + list('genre') +
+    '<div class="row"><input type="text" id="tx_genre" placeholder="νέο είδος"><button class="btn small" id="tx_add_genre">Προσθήκη</button></div>' +
+    '<div class="grp">Γλώσσες</div>' + list('lang') +
+    '<div class="row"><input type="text" id="tx_lang" placeholder="νέα γλώσσα"><button class="btn small" id="tx_add_lang">Προσθήκη</button></div>';
+}
+function wireTax() {
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  const add = async kind => { const el = document.getElementById(kind === 'genre' ? 'tx_genre' : 'tx_lang'); const v = el && el.value.trim(); if (!v) return; await store.upsert('categories', createTaxon(v, kind)); render(); };
+  on('tx_add_genre', () => add('genre'));
+  on('tx_add_lang', () => add('lang'));
+  document.querySelectorAll('[data-taxdel]').forEach(b => { b.onclick = async () => { const r = removeTaxon(store.data, b.dataset.taxdel); for (const c of r.categories) await store.upsert('categories', c); for (const c of r.creators) await store.upsert('creators', c); for (const i of r.items) await store.upsert('items', i); render(); }; });
+}
+let lyricsOn = false;
+function openLyricsEditor(id) {
+  const it = store.live('items').find(x => x.id === id);
+  if (!it) return;
+  document.getElementById('lyredit')?.remove();
+  const root = document.getElementById('overlayroot') || document.body;
+  const d = document.createElement('div');
+  d.className = 'uppanel'; d.id = 'lyredit';
+  d.innerHTML = '<div class="uphead"><strong>Στίχοι — ' + esc(it.title) + '</strong><button class="upx" id="lyr_close">×</button></div><div class="upbody"><textarea id="lyr_text" rows="12">' + esc(it.lyrics || '') + '</textarea></div><div class="upfoot"><button class="btn small" id="lyr_save">Αποθήκευση</button></div>';
+  root.appendChild(d);
+  document.getElementById('lyr_close').onclick = () => d.remove();
+  document.getElementById('lyr_save').onclick = async () => {
+    const v = document.getElementById('lyr_text').value;
+    await store.upsert('items', { ...it, lyrics: v, lyricsAt: new Date().toISOString() });
+    d.remove(); render();
+  };
+}
+function mountLyricsPanel() {
+  const c = document.getElementById('lyrics_panel_container');
+  if (c) c.remove();
+  if (!lyricsOn) return;
+  const cur = Q[PS.index];
+  const it = cur ? (store.live('items').find(x => x.id === cur.id) || cur) : null;
+  if (!it || !it.lyrics || !it.lyrics.trim()) return;
+  const html = lyricsViewHTML({ source: 'manual', lyrics: parseLRC(it.lyrics), raw: it.lyrics });
+  if (!html) return;
+  const d = document.createElement('div');
+  d.id = 'lyrics_panel_container';
+  const anim = prefs.lyricsAnim || 'projector';
+  d.className = 'lyr-anim-' + anim;
+  d.innerHTML = html;
+  if (anim === 'projector' || anim === 'radar') d.insertAdjacentHTML('beforeend', '<div class="lyr-beam"></div>');
+  if (anim === 'corners') d.insertAdjacentHTML('beforeend', '<span class="lyr-corner tl"></span><span class="lyr-corner tr"></span><span class="lyr-corner bl"></span><span class="lyr-corner br"></span>');
+  (document.getElementById('overlayroot') || document.body).appendChild(d);
+  const head = d.querySelector('.lyrics-header');
+  if (head) {
+    head.insertAdjacentHTML('beforeend', '<select id="lyr_anim" aria-label="Κίνηση προβολής"><option value="projector"' + (anim === 'projector' ? ' selected' : '') + '>Προβολέας</option><option value="corners"' + (anim === 'corners' ? ' selected' : '') + '>Γωνίες</option><option value="center"' + (anim === 'center' ? ' selected' : '') + '>Κέντρο</option><option value="radar"' + (anim === 'radar' ? ' selected' : '') + '>Ραντάρ</option></select>');
+    const sel = document.getElementById('lyr_anim');
+    if (sel) sel.onchange = () => { prefs = savePrefs({ lyricsAnim: sel.value }); mountLyricsPanel(); };
+  }
+  const x = document.getElementById('lyrics_close_btn');
+  if (x) x.onclick = () => { lyricsOn = false; mountLyricsPanel(); mountLyricsAffordance(); };
+}
+function mountLyricsAffordance() {
+  const old = document.getElementById('lyr_affordance');
+  if (old) old.remove();
+  if (world !== 'music' || mSel !== 'now') return;
+  const cover = document.getElementById('np_cover') || document.querySelector('.npcover img, .cover img');
+  const host = cover ? (cover.parentElement || cover) : null;
+  const cur = Q[PS.index];
+  const it = cur ? (store.live('items').find(x => x.id === cur.id) || cur) : null;
+  if (!host || !it) return;
+  const cs = window.getComputedStyle ? window.getComputedStyle(host) : null;
+  if (!cs || cs.position === 'static') host.style.position = 'relative';
+  const has = !!(it.lyrics && it.lyrics.trim());
+  const b = document.createElement('button');
+  b.id = 'lyr_affordance';
+  b.className = 'lyraff' + (has ? ' lyrtext' : '') + (has && lyricsOn ? ' on' : '');
+  b.setAttribute('aria-label', has ? 'Στίχοι ενεργοί ή ανενεργοί' : 'Εισαγωγή στίχων');
+  if (has) b.textContent = lyricsOn ? 'Στίχοι ON' : 'Στίχοι OFF';
+  else b.innerHTML = ICON_IMPORT;
+  b.onclick = e => {
+    e.stopPropagation();
+    if (has) { lyricsOn = !lyricsOn; mountLyricsPanel(); mountLyricsAffordance(); }
+    else openLyricsEditor(it.id);
+  };
+  host.appendChild(b);
+}
+function navigateBack() {
+  console.info('[intranet] back', JSON.stringify({ sel: sel.mode, viewer, mSel, world, drawerOpen, searchOpen, catPanel }));
+  if (sel.mode) { selExit(); return true; }
+  if (viewer) { viewer = null; render(); return true; }
+  if (catPanel) { catPanel = false; render(); return true; }
+  if (drawerOpen) { drawerOpen = false; render(); return true; }
+  if (searchOpen) { closeSearch(); return true; }
+  const sc = document.getElementById('sy_close'); if (sc) { sc.click(); return true; }
+  const uc = document.getElementById('up_close'); if (uc) { uc.click(); return true; }
+  if (world === 'music') {
+    if (mSel === 'now') { mSel = mReturn || null; mReturn = null; render(); return true; }
+    if (mSel) { mSel = null; render(); return true; }
+    world = 'visual'; render(); return true;
+  }
+  if (currentId || colId) { goHub(); return true; }
+  return false;
+}
+function bindTaxSelect() {
+  if (window.__taxBound) return;
+  window.__taxBound = true;
+  let hold = null;
+  const rowOf = t => (world === 'music' && t && t.closest) ? t.closest('.mlist .qrow') : null;
+  const disarm = () => { if (hold) clearTimeout(hold.timer); hold = null; };
+  const arm = (row, x, y) => {
+    if (sel.mode) return;
+    const isArt = (row.dataset.mopen || '').startsWith('artist:');
+    const key = isArt ? row.dataset.mopen.slice(7) : row.dataset.mid;
+    if (!key) return;
+    hold = { key, isArt, x, y };
+    hold.timer = setTimeout(() => {
+      if (!hold) return;
+      window.__selSuppress = Date.now() + 450;
+      console.info('[intranet] selEnter', hold.isArt ? 'artists' : 'tracks', hold.key);
+      selEnter(hold.isArt ? 'artists' : 'tracks', [hold.key]);
+      hold = null;
+    }, 260);
+  };
+  document.addEventListener('touchstart', e => {
+    const row = rowOf(e.target);
+    if (!row || e.target.closest('.mheart') || e.target.closest('.qtrash')) return;
+    const t = e.touches[0];
+    arm(row, t.clientX, t.clientY);
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!hold) return;
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - hold.x, t.clientY - hold.y) > 8) disarm();
+  }, { passive: true });
+  document.addEventListener('touchend', disarm, { passive: true });
+  document.addEventListener('touchcancel', disarm, { passive: true });
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse') return;
+    const row = rowOf(e.target);
+    if (!row || e.target.closest('.mheart') || e.target.closest('.qtrash')) return;
+    arm(row, e.clientX, e.clientY);
+  });
+  document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) disarm(); });
+  document.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') disarm(); });
+  document.addEventListener('contextmenu', e => { if (rowOf(e.target)) e.preventDefault(); });
+  document.addEventListener('click', e => {
+    if (!sel.mode || world !== 'music') return;
+    const row = rowOf(e.target);
+    if (!row) return;
+    e.stopPropagation(); e.preventDefault();
+    if (Date.now() < (window.__selSuppress || 0)) return;
+    const key = (row.dataset.mopen || '').startsWith('artist:') ? row.dataset.mopen.slice(7) : row.dataset.mid;
+    if (!key) return;
+    if (sel.ids.has(key)) sel.ids.delete(key); else sel.ids.add(key);
+    render();
+  }, true);
+  document.addEventListener('change', e => {
+    if (e.target.id === 'sel_all') { sel.ids = e.target.checked ? new Set(selKeys()) : new Set(); render(); }
+    if (e.target.id === 'sel_kind') { sel.kind = e.target.value; render(); }
+  });
+  document.addEventListener('click', e => {
+    if (e.target.closest('#sel_apply')) { e.stopPropagation(); selApply(); }
+    else if (e.target.closest('#sel_cancel') || e.target.closest('#sel_back')) { e.stopPropagation(); selExit(); }
+  }, true);
+}
 function bindQueueDrag() {
   const box = document.getElementById('pp_queue');
   if (!box) return;
@@ -2061,7 +2409,7 @@ function wirePlayer() {
   on('mrepo_open', 'onclick', () => { mSel = null; render(); });
   on('m_back', 'onclick', () => { mSel = mSel === 'now' ? (mReturn || null) : null; mReturn = null; render(); });
   const ms = (k, v) => { prefs = savePrefs({ music: { ...(prefs.music || {}), [k]: v } }); };
-  on('ms_mini', 'onchange', e => { prefs = savePrefs({ miniHidden: !e.target.checked }); render(); });
+  on('ms_mini', 'onchange', e => { miniHidden = !e.target.checked; render(); });
   on('ms_shuf', 'onchange', e => ms('shuffleDefault', e.target.checked));
   on('ms_rep', 'onchange', e => ms('repeatDefault', parseInt(e.target.value, 10) || 0));
   on('ms_sleep', 'onchange', e => ms('sleepDefault', parseInt(e.target.value, 10) || 0));
@@ -2083,12 +2431,36 @@ document.addEventListener('click', e => {
   }
 });
 
+restoreUi();
 restoreQueue();
 render();
+if (!window.__lyrBound) {
+  window.__lyrBound = true;
+  document.addEventListener('click', e => {
+    if (e.target.closest('#mtopback')) { e.stopPropagation(); navigateBack(); return; }
+    if (e.target.closest('#sel_back')) { e.stopPropagation(); selExit(); return; }
+    const ed = e.target.closest('[data-lyr-edit]');
+    if (ed) { e.stopPropagation(); openLyricsEditor(ed.dataset.lyrEdit); }
+  }, true);
+}
+if (!window.__backBound) {
+  window.__backBound = true;
+  const AppBack = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (AppBack && AppBack.addListener) {
+    AppBack.addListener('backButton', () => {
+      if (!navigateBack()) {
+        if (AppBack.minimizeApp) AppBack.minimizeApp();
+        else if (AppBack.exitApp) AppBack.exitApp();
+      }
+    });
+  }
+  }
 try { P()?.KeepAlive?.bootOk({ items: store.data.items.length }); } catch {}
 if (window.__INTRANET_TEST__) window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); },
   setViewer: v => { viewer = v; render(); },
-  dismissMini, undoMini, moveQueue, restoreQueue, saveQueue, miniHidden: () => !!prefs.miniHidden, queueIds: () => Q.map(x => x.id), psIndex: () => PS.index,
+  navigateBack, uiState: () => ({ world, mSel, viewer, drawerOpen, selMode: sel.mode }),
+  selEnter, selApply, selState: () => sel, openLyricsEditor, lyricsOn: () => lyricsOn,
+  dismissMini, undoMini, moveQueue, restoreQueue, saveQueue, deleteTrack, showUndoPill, miniHidden: () => !!miniHidden, queueIds: () => Q.map(x => x.id), psIndex: () => PS.index,
   exportNow: async pass => { const j = await sealBackup(store.exportData()); return pass ? encryptBackup(j, pass) : j; },
   importNow: async (text, pass) => {
     const j = await decryptBackup(text, pass || '');
