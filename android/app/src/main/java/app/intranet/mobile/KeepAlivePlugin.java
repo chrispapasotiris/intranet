@@ -35,7 +35,7 @@ public class KeepAlivePlugin extends Plugin {
       super.onCreate();
       instance = this;
       session = new MediaSessionCompat(this, "intranet");
-      session.setCallback(new MediaSessionCompat.Callback() {
+      if (session != null) session.setCallback(new MediaSessionCompat.Callback() {
         @Override public void onPlay() { emit("play", 0); }
         @Override public void onPause() { emit("pause", 0); }
         @Override public void onSkipToNext() { emit("next", 0); }
@@ -43,7 +43,7 @@ public class KeepAlivePlugin extends Plugin {
         @Override public void onSeekTo(long pos) { emit("seek", pos); }
         @Override public void onStop() { emit("stop", 0); }
       });
-      session.setActive(true);
+      if (session != null) session.setActive(true);
       NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
       if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("ka", "Αναπαραγωγή", NotificationManager.IMPORTANCE_LOW));
       if (Build.VERSION.SDK_INT >= 29) startForeground(7, base("Intranet", "").build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
@@ -66,7 +66,7 @@ public class KeepAlivePlugin extends Plugin {
           .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
     }
     public void update(boolean playing, long pos, long dur, String title, String artist, String cover) {
-      session.setPlaybackState(new PlaybackStateCompat.Builder()
+      if (session != null) session.setPlaybackState(new PlaybackStateCompat.Builder()
           .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_PLAY_PAUSE
               | PlaybackStateCompat.ACTION_SKIP_TO_NEXT | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
               | PlaybackStateCompat.ACTION_SEEK_TO | PlaybackStateCompat.ACTION_STOP)
@@ -78,7 +78,7 @@ public class KeepAlivePlugin extends Plugin {
       if (cover != null && !cover.isEmpty()) {
         try { Bitmap b = BitmapFactory.decodeFile(cover); if (b != null) md.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, b); } catch (Exception ignored) {}
       }
-      session.setMetadata(md.build());
+      if (session != null) session.setMetadata(md.build());
       NotificationCompat.Builder nb = base(title == null ? "Intranet" : title, artist == null ? "" : artist)
           .setOngoing(playing)
           .addAction(new NotificationCompat.Action(android.R.drawable.ic_media_previous, "Πίσω",
@@ -97,7 +97,7 @@ public class KeepAlivePlugin extends Plugin {
       return START_STICKY;
     }
     @Override public void onDestroy() {
-      if (session != null) { session.setActive(false); session.release(); }
+      if (session != null) { if (session != null) session.setActive(false); session.release(); }
       instance = null;
       super.onDestroy();
     }

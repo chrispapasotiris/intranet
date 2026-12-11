@@ -1573,7 +1573,8 @@ const listenTimer = setInterval(listenTick, 5000);
 if (listenTimer && typeof listenTimer.unref === 'function') listenTimer.unref();
 function musicSettingsHTML() {
   const m = prefs.music || {};
-  return '<label class="check"><input type="checkbox" id="ms_shuf"' + (m.shuffleDefault !== false ? ' checked' : '') + '> Τυχαία σειρά από προεπιλογή</label>' +
+  return '<label class="check"><input type="checkbox" id="ms_mini"' + (!prefs.miniHidden ? ' checked' : '') + '> Πλαίσιο αναπαραγωγής (minibar)</label>' +
+    '<label class="check"><input type="checkbox" id="ms_shuf"' + (m.shuffleDefault !== false ? ' checked' : '') + '> Τυχαία σειρά από προεπιλογή</label>' +
     '<div class="row"><span class="muted">Επανάληψη</span><select id="ms_rep"><option value="0">off</option><option value="1">όλα</option><option value="2">ένα</option></select></div>' +
     '<div class="row"><span class="muted">Ύπνος</span><select id="ms_sleep"><option value="0">off</option><option value="15">15′</option><option value="30">30′</option><option value="45">45′</option></select></div>' +
     '<label class="check"><input type="checkbox" id="ms_focus"' + (m.focusPause !== false ? ' checked' : '') + '> Παύση όταν άλλη εφαρμογή πάρει τον ήχο</label>' +
@@ -1653,6 +1654,7 @@ function musLoad(index, startMs, autoplay) {
   else MUS_EL.addEventListener('canplay', start, { once: true });
   musMeta();
   markPlayed(it);
+  saveQueue();
   renderQueue(); renderRecent(); updatePlayerDOM();
 }
 function musPlay() {
@@ -1721,6 +1723,7 @@ function playContext(items, index, shuffle) {
   PS.index = Math.max(0, Math.min(index, Q.length - 1));
   if (shuffle !== undefined) PS.shuffle = shuffle;
   PS.loaded = true;
+  saveQueue();
   musLoad(PS.index, 0, true);
   applyHear();
 }
@@ -1791,8 +1794,9 @@ function renderQueue() {
   const sig = Q.map(i => i.id + (i.starred ? '*' : '')).join(',') + '|' + PS.index;
   if (sig === qSig) return;
   qSig = sig;
-  box.innerHTML = Q.map((i, k) => '<div class="qrow' + (k === PS.index ? ' on' : '') + '"><button class="qmain" data-qidx="' + esc(k) + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span>' + (k === PS.index ? '<span class="eq" id="q_eq"><i></i><i></i><i></i></span><span class="qtime" id="q_time">' + fmtDur(PS.positionMs) + '</span>' : '<span class="muted">' + fmtDur(i.durationMs) + '</span>') + '</button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('');
+  box.innerHTML = Q.map((i, k) => '<div class="qrow' + (k === PS.index ? ' on' : '') + '" data-qrow="' + k + '"><button class="qmain" data-qidx="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span>' + (k === PS.index ? '<span class="eq" id="q_eq"><i></i><i></i><i></i></span><span class="qtime" id="q_time">' + fmtDur(PS.positionMs) + '</span>' : '<span class="muted">' + fmtDur(i.durationMs) + '</span>') + '</button><button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + i.id + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button></div>').join('');
   bindMusic();
+  bindQueueDrag();
 }
 function renderRecent() {
   const box = document.getElementById('pp_recent');
@@ -1822,14 +1826,143 @@ function musicScreen() {
     '</div></main>';
 }
 function miniBarHTML() {
-  if (!Q.length) return '';
-  if (world === 'music' && mSel === 'now') return '';
+  if (!Q.length || world !== 'music' || mSel === 'now' || prefs.miniHidden) return '';
   const cur = Q[PS.index];
   return '<div class="minibar" id="minibar"' + (Number.isFinite(+prefs.miniY) ? ' style="top:' + Math.max(56, Math.min(window.innerHeight - 64, Math.round(+prefs.miniY))) + 'px;bottom:auto"' : '') + '><button class="mbbody" id="mb_body">' +
     '<span class="mbart" id="mb_cover">' + (cur && cur.coverPath ? '<img src="' + esc(conv(cur.coverPath)) + '" alt="">' : NOTE_SVG) + '</span>' +
     '<span id="mb_title">' + esc(cur ? cur.title : '') + '</span></button>' +
     '<button class="icon-btn" id="mb_play" aria-label="Play/Pause">' + ICON_PLAY + '</button>' +
     '<button class="icon-btn" id="mb_next" aria-label="Επόμενο">' + ICON_NEXT + '</button></div>';
+}
+let miniUndoTimer = null;
+function dismissMini() {
+  prefs = savePrefs({ miniHidden: true });
+  render();
+  showMiniUndo();
+}
+function showMiniUndo() {
+  if (typeof document === 'undefined') return;
+  document.getElementById('miniundo')?.remove();
+  const root = document.getElementById('overlayroot') || document.body;
+  const bar = document.createElement('div');
+  bar.className = 'undoBar'; bar.id = 'miniundo';
+  bar.innerHTML = '<span>Το πλαίσιο αναπαραγωγής κρύφτηκε — η μουσική συνεχίζει.</span><button class="btn small warn" id="miniundo_btn">Αναίρεση</button>';
+  root.appendChild(bar);
+  const btn = document.getElementById('miniundo_btn');
+  if (btn) btn.onclick = undoMini;
+  clearTimeout(miniUndoTimer);
+  miniUndoTimer = setTimeout(() => { const b = document.getElementById('miniundo'); if (b) b.remove(); }, 5000);
+}
+function undoMini() {
+  clearTimeout(miniUndoTimer);
+  const b = document.getElementById('miniundo'); if (b) b.remove();
+  prefs = savePrefs({ miniHidden: false });
+  render();
+}
+function saveQueue() {
+  prefs = savePrefs({ queue: { ids: Q.map(i => i.id), index: PS.index, shuffle: PS.shuffle, repeat: PS.repeat } });
+}
+function restoreQueue() {
+  const q = loadPrefs().queue;
+  if (!q || !Array.isArray(q.ids) || !q.ids.length) return;
+  const live = store.live('items').filter(i => i.kind === 'audio' && i.filePath);
+  const byId = new Map(live.map(i => [i.id, i]));
+  Q = q.ids.map(id => byId.get(id)).filter(Boolean);
+  if (!Q.length) return;
+  PS.index = Math.max(0, Math.min(q.index || 0, Q.length - 1));
+  PS.shuffle = !!q.shuffle; PS.repeat = q.repeat || 0; PS.loaded = true; PS.playing = false;
+}
+/* Μετακίνηση στην ουρά: INSERT όχι swap — οι υπόλοιποι μετατοπίζονται κατά μία. */
+function moveQueue(from, to) {
+  if (from === to || from < 0 || to < 0 || from >= Q.length || to > Q.length) return;
+  const playingId = Q[PS.index] ? Q[PS.index].id : null;
+  const [it] = Q.splice(from, 1);
+  Q.splice(to, 0, it);
+  if (playingId) { const i = Q.findIndex(x => x.id === playingId); if (i >= 0) PS.index = i; }
+  qSig = '';
+  saveQueue();
+  renderQueue(); updatePlayerDOM();
+}
+let qDrag = null;
+function bindQueueDrag() {
+  const box = document.getElementById('pp_queue');
+  if (!box) return;
+  let hold = null;
+  if (!box.__qGuard) {
+    box.__qGuard = true;
+    box.addEventListener('click', e => { if (Date.now() < (box.__qSuppress || 0)) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+  const rows = () => Array.from(box.querySelectorAll('.qrow'));
+  const gapAt = y => { const rs = rows(); let g = rs.length; for (let i = 0; i < rs.length; i++) { const r = rs[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { g = i; break; } } return g; };
+  const paint = y => {
+    if (!qDrag) return;
+    qDrag.to = gapAt(y);
+    rows().forEach((r, i) => r.classList.toggle('dropbefore', i === qDrag.to));
+    if (qDrag.row) qDrag.row.style.transform = 'translateY(' + (y - qDrag.startY) + 'px)';
+    const br = box.getBoundingClientRect();
+    if (y < br.top + 28) box.scrollTop -= 8;
+    else if (y > br.bottom - 28) box.scrollTop += 8;
+  };
+  const begin = (row, y, id) => {
+    hold = { from: +row.dataset.qrow, row, y, active: false, id };
+    hold.timer = setTimeout(() => {
+      if (!hold) return;
+      hold.active = true;
+      qDrag = { from: hold.from, to: hold.from, startY: hold.y, row: hold.row };
+      hold.row.classList.add('lift');
+      if (navigator.vibrate) navigator.vibrate(8);
+    }, 200);
+  };
+  const end = () => {
+    if (hold) clearTimeout(hold.timer);
+    const act = !!(hold && hold.active);
+    hold = null;
+    if (!qDrag) return;
+    const from = qDrag.from, to = qDrag.to, row = qDrag.row;
+    qDrag = null;
+    if (row) { row.classList.remove('lift'); row.style.transform = ''; }
+    rows().forEach(r => r.classList.remove('dropbefore'));
+    if (act) box.__qSuppress = Date.now() + 400;
+    const ins = to > from ? to - 1 : to;
+    if (act && ins !== from) moveQueue(from, ins);
+    else { qSig = ''; renderQueue(); }
+  };
+  const abort = () => {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+    if (qDrag && qDrag.row) { qDrag.row.classList.remove('lift'); qDrag.row.style.transform = ''; }
+    qDrag = null; qSig = ''; renderQueue();
+  };
+  box.ontouchstart = e => {
+    const row = e.target.closest('.qrow');
+    if (!row || e.target.closest('.mheart')) return;
+    const t = e.touches[0];
+    begin(row, t.clientY, t.identifier);
+  };
+  box.ontouchmove = e => {
+    if (!hold) return;
+    const t = Array.from(e.touches).find(x => x.identifier === hold.id) || e.touches[0];
+    if (!hold.active) { if (Math.abs(t.clientY - hold.y) > 8) { clearTimeout(hold.timer); hold = null; } return; }
+    e.preventDefault();
+    paint(t.clientY);
+  };
+  box.ontouchend = () => end();
+  box.ontouchcancel = () => abort();
+  box.onpointerdown = e => {
+    if (e.pointerType !== 'mouse') return;
+    const row = e.target.closest('.qrow');
+    if (!row || e.target.closest('.mheart')) return;
+    try { box.setPointerCapture(e.pointerId); } catch {}
+    begin(row, e.clientY, e.pointerId);
+  };
+  box.onpointermove = e => {
+    if (e.pointerType !== 'mouse' || !hold) return;
+    if (!hold.active) { if (Math.abs(e.clientY - hold.y) > 8) { clearTimeout(hold.timer); hold = null; } return; }
+    e.preventDefault();
+    paint(e.clientY);
+  };
+  box.onpointerup = e => { if (e.pointerType === 'mouse') end(); };
+  box.onpointercancel = () => abort();
 }
 function wirePlayer() {
   const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el[ev] = fn; };
@@ -1843,23 +1976,30 @@ function wirePlayer() {
   if (mb) mb.onpointerdown = e => {
     if (e.target.closest('button') && !e.target.closest('.mbbody')) return;
     try { mb.setPointerCapture(e.pointerId); } catch {}
-    const startY = e.clientY, startTop = mb.getBoundingClientRect().top;
-    let moved = false, raf = 0, pendingY = startTop;
-    const paint = () => { raf = 0; mb.style.top = pendingY + 'px'; mb.style.bottom = 'auto'; };
+    const sx = e.clientX;
+    let dx = 0, moved = false;
+    mb.style.transition = 'none';
     const move = ev => {
-      const dy = ev.clientY - startY;
-      if (Math.abs(dy) > 4) moved = true;
-      if (!moved) return;
-      mbDragMoved = true;
-      pendingY = Math.min(window.innerHeight - 64, Math.max(56, startTop + dy));
-      if (!raf) raf = requestAnimationFrame(paint);
+      dx = ev.clientX - sx;
+      if (Math.abs(dx) > 6) { moved = true; mbDragMoved = true; }
+      if (moved) mb.style.transform = 'translateX(' + dx + 'px)';
     };
     const up = () => {
       mb.removeEventListener('pointermove', move); mb.removeEventListener('pointerup', up); mb.removeEventListener('pointercancel', up);
-      if (raf) cancelAnimationFrame(raf);
-      paint();
-      if (moved) prefs = savePrefs({ miniY: Math.round(pendingY) });
-      setTimeout(() => { mbDragMoved = false; }, 0);
+      const r = mb.getBoundingClientRect();
+      const partOut = r.left < -4 || r.right > window.innerWidth + 4;
+      if (moved && partOut) {
+        const dir = dx < 0 ? -1 : 1;
+        const dist = window.innerWidth + r.width;
+        mb.style.transition = 'transform .22s cubic-bezier(.3,.7,.4,1), opacity .22s';
+        mb.style.transform = 'translateX(' + (dir * dist) + 'px)';
+        mb.style.opacity = '0';
+        setTimeout(() => dismissMini(), 230);
+      } else {
+        mb.style.transition = 'transform .28s cubic-bezier(.2,1.4,.4,1)';
+        mb.style.transform = '';
+        setTimeout(() => { mb.style.transition = ''; mbDragMoved = false; }, 300);
+      }
     };
     mb.addEventListener('pointermove', move); mb.addEventListener('pointerup', up); mb.addEventListener('pointercancel', up);
   };
@@ -1921,6 +2061,7 @@ function wirePlayer() {
   on('mrepo_open', 'onclick', () => { mSel = null; render(); });
   on('m_back', 'onclick', () => { mSel = mSel === 'now' ? (mReturn || null) : null; mReturn = null; render(); });
   const ms = (k, v) => { prefs = savePrefs({ music: { ...(prefs.music || {}), [k]: v } }); };
+  on('ms_mini', 'onchange', e => { prefs = savePrefs({ miniHidden: !e.target.checked }); render(); });
   on('ms_shuf', 'onchange', e => ms('shuffleDefault', e.target.checked));
   on('ms_rep', 'onchange', e => ms('repeatDefault', parseInt(e.target.value, 10) || 0));
   on('ms_sleep', 'onchange', e => ms('sleepDefault', parseInt(e.target.value, 10) || 0));
@@ -1942,10 +2083,12 @@ document.addEventListener('click', e => {
   }
 });
 
+restoreQueue();
 render();
 try { P()?.KeepAlive?.bootOk({ items: store.data.items.length }); } catch {}
 if (window.__INTRANET_TEST__) window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); },
   setViewer: v => { viewer = v; render(); },
+  dismissMini, undoMini, moveQueue, restoreQueue, saveQueue, miniHidden: () => !!prefs.miniHidden, queueIds: () => Q.map(x => x.id), psIndex: () => PS.index,
   exportNow: async pass => { const j = await sealBackup(store.exportData()); return pass ? encryptBackup(j, pass) : j; },
   importNow: async (text, pass) => {
     const j = await decryptBackup(text, pass || '');
