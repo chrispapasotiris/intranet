@@ -3,6 +3,7 @@
 export const memory: WebAssembly.Memory;
 export const merge_json: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const open: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const open_key: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const pq_dsa_keygen: () => [number, number, number, number];
 export const pq_dsa_sign: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const pq_dsa_verify: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -14,6 +15,7 @@ export const pq_x_dh: (a: number, b: number, c: number, d: number) => [number, n
 export const pq_x_keygen: () => [number, number, number, number];
 export const private_ip: (a: number, b: number) => number;
 export const seal: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const seal_key: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const sha256_hex: (a: number, b: number) => [number, number];
 export const sync_token: () => [number, number];
 export const __wbindgen_exn_store: (a: number) => void;

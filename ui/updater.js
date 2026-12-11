@@ -1,26 +1,13 @@
 /* Ενημέρωση από topbar βελάκι. Ροή: συγκατάθεση δικτύου → ΕΛΕΓΧΟΣ (χωρίς μπάρα) →
  * αν δεν υπάρχει νεότερη: «Είσαι ενημερωμένος» και τέλος· αν υπάρχει: ΠΡΟΣΦΟΡΑ με
  * ρητή ερώτηση «Ενημέρωση τώρα;» → μόνο τότε λήψη με μπάρα → εγκατάσταση → αυτόματο cut. */
-import init, { pq_dsa_verify } from './vendor/intranet-core/intranet_core.js';
+import { core } from './core/wasm.js';
 import { releaseAssetDigest } from './core/updatedigest.js';
 import { APP_VERSION } from './version.js';
 import { esc } from './core/escape.js';
 const REPO = 'chrispapasotiris/intranet';
 const U = () => window.Capacitor?.Plugins?.IntranetUpdater;
 const S = { open: false, stage: 'consent', msg: '', offer: null, received: 0, total: 0 };
-let ready = null;
-function core() {
-  if (!ready) ready = (async () => {
-    const url = new URL('./vendor/intranet-core/intranet_core_bg.wasm', import.meta.url);
-    if (globalThis.process && globalThis.process.versions && globalThis.process.versions.node) {
-      const { readFile } = await import('node:fs/promises');
-      const { fileURLToPath } = await import('node:url');
-      await init(await readFile(fileURLToPath(url)));
-    } else await init(url);
-    return { pq_dsa_verify };
-  })();
-  return ready;
-}
 export function cmpVer(a, b) {
   const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
   for (let i = 0; i < 3; i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d < 0 ? -1 : 1; }

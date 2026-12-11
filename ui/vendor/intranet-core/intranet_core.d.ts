@@ -5,6 +5,8 @@ export function merge_json(local: string, remote: string): string;
 
 export function open(text: string, pass: string): string;
 
+export function open_key(text: string, key_b64: string): string;
+
 export function pq_dsa_keygen(): string;
 
 export function pq_dsa_sign(sk: string, msg: Uint8Array | number[]): string;
@@ -27,6 +29,8 @@ export function private_ip(ip: string): boolean;
 
 export function seal(json: string, pass: string): string;
 
+export function seal_key(json: string, key_b64: string): string;
+
 export function sha256_hex(bytes: Uint8Array | number[]): string;
 
 export function sync_token(): string;
@@ -37,6 +41,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly merge_json: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly open: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly open_key: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly pq_dsa_keygen: () => [number, number, number, number];
     readonly pq_dsa_sign: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly pq_dsa_verify: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -48,6 +53,7 @@ export interface InitOutput {
     readonly pq_x_keygen: () => [number, number, number, number];
     readonly private_ip: (a: number, b: number) => number;
     readonly seal: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly seal_key: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly sha256_hex: (a: number, b: number) => [number, number];
     readonly sync_token: () => [number, number];
     readonly __wbindgen_exn_store: (a: number) => void;

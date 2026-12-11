@@ -107,3 +107,29 @@ mod tests {
         assert!(open(&v.to_string(), "x").is_err());
     }
 }
+/// Μεταφορά sync: AES-256-GCM με ωμό κλειδί (από hybrid KEM), χωρίς passphrase.
+pub fn seal_with_key(json: &str, key: &[u8; 32]) -> Result<String, String> {
+    let iv: [u8; 12] = rand::random();
+    let ct = encrypt(key, &iv, json.as_bytes())?;
+    Ok(serde_json::json!({ "app": "intranet", "enc": "key", "iv": B64.encode(iv), "ct": B64.encode(ct) }).to_string())
+}
+pub fn open_with_key(text: &str, key: &[u8; 32]) -> Result<String, String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if v.get("enc").and_then(|x| x.as_str()) != Some("key") { return Err("Ξένο σχήμα μεταφοράς".into()); }
+    let iv = B64.decode(v["iv"].as_str().unwrap_or("")).map_err(|e| e.to_string())?;
+    let ct = B64.decode(v["ct"].as_str().unwrap_or("")).map_err(|e| e.to_string())?;
+    let pt = decrypt(key, &iv, &ct)?;
+    String::from_utf8(pt).map_err(|e| e.to_string())
+}
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+    #[test]
+    fn key_envelope_roundtrip_and_wrong_key() {
+        let k: [u8; 32] = rand::random();
+        let s = seal_with_key("{\"a\":1}", &k).unwrap();
+        assert_eq!(open_with_key(&s, &k).unwrap(), "{\"a\":1}");
+        let bad: [u8; 32] = rand::random();
+        assert!(open_with_key(&s, &bad).is_err());
+    }
+}
