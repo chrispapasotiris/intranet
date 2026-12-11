@@ -16,6 +16,7 @@ import { sonesToPhon, phonToSones, compGains, allowedSeconds, weekKey } from './
 import { makeQueue } from './core/queue.js';
 import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, hexRgb } from './core/theme.js';
 import { updaterBadge, wireUpdater } from './updater.js';
+import { syncCabinet, wireSync, initSync } from './sync.js';
 
 let app = document.getElementById('app');
 const overlayRoot = document.createElement('div');
@@ -306,6 +307,7 @@ function render() {
       '<label class="check"><input type="checkbox" id="autoen"' + (prefs.autoBackup && prefs.autoBackup.enabled ? ' checked' : '') + '> Ενεργό</label>' +
       '<input type="password" id="autopass" placeholder="κωδικός (προαιρετικά)" value="' + esc((prefs.autoBackup || {}).pass || '') + '">' +
       '<div class="row"><span class="muted">Ανά</span><input type="number" id="autoevery" min="1" value="' + ((prefs.autoBackup || {}).every || 10) + '"><span class="muted">αλλαγές</span></div>') +
+    cabinet('sync', 'Συγχρονισμός LAN', syncCabinet()) +
     cabinet('integ', 'Ακεραιότητα',
       '<div class="row"><button class="btn" id="intgo">Έλεγχος ακεραιότητας</button></div><div id="intout"></div>') +
     cabinet('hist', 'Ιστορικό',
@@ -354,6 +356,8 @@ function render() {
   overlayRoot.innerHTML = __html.slice(__cut);
   wire();
   wireUpdater();
+  initSync({ store, render });
+  wireSync();
   bindSlots();
   bindResume();
   if (viewer) bindGestures();
