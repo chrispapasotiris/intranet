@@ -417,3 +417,7 @@ html[data-world="visual"] #mfav { display: none; }
 .upoffer span{color:#9fb3bb;font-size:12px}
 .upnotes{margin:6px 0;color:#dfe7ea;font-size:12.5px;max-height:110px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#12808c #10141a}
 .upask{margin-top:10px;color:#f2ecf7;font-weight:600}
+/*Sync topbar badge (τετράγωνο τελεία παλέτας) */
+#sybadge:empty{display:none}
+#sybadge{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:#12808c;box-shadow:0 0 6px #12808c}
+#sybtn{position:relative}

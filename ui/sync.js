@@ -1,30 +1,55 @@
-/* LAN sync UI/ροές: PQ pairing → key-envelope transfer → newest-wins merge.
+/* LAN sync: PQ pairing → key-envelope transfer → newest-wins merge.
+ * Ζει σε κουμπί topbar (κυκλικα βελακια) + δικό του panel, ΟΧΙ σε ντουλάπα.
  * Δίκτυο μόνο με ρητή συγκατάθεση· αυτόματο cut σε κάθε έξοδο. */
 import { partyKeys, hello, senderKey, receiverKey, sealTransfer, openTransfer, mergeTransfer } from './core/sync.js';
-const S = { role: null, keys: null, key: null, token: '', addr: '', status: 'Ανενεργό.', counts: null };
+const S = { open: false, role: null, keys: null, key: null, token: '', addr: '', addrIn: '', tokenIn: '', status: 'Ανενεργό.', counts: null };
 let D = null;
 export function initSync(deps) { D = deps; }
 const U = () => (D && D.U) || window.Capacitor?.Plugins;
-const set = (id, fn) => { if (typeof document === 'undefined') return; const el = document.getElementById(id); if (el) fn(el); };
-const stat = t => { S.status = t; set('sy_stat', el => { el.textContent = t; }); };
-function randToken() { const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
-export function syncCabinet() {
-  return '<div class="row"><button class="btn small" id="sy_recv">Λήπτης</button><button class="btn small" id="sy_send">Αποστολέας</button><button class="btn small warn" id="sy_stop">Στοπ</button></div>' +
-    '<div class="row"><input type="text" id="sy_addr" placeholder="ip:port του λήπτη"></div>' +
-    '<div class="row"><input type="text" id="sy_token" placeholder="token λήπτη"></div>' +
+export function syncBadge() { return S.role === 'recv' ? '1' : ''; }
+function badge() { const b = document.getElementById('sybadge'); if (b) b.textContent = syncBadge(); }
+function panel() {
+  if (typeof document === 'undefined') return;
+  document.getElementById('sypanel')?.remove();
+  document.getElementById('syscrim')?.remove();
+  if (!S.open) { badge(); return; }
+  const root = document.getElementById('overlayroot') || document.body;
+  const scrim = document.createElement('div');
+  scrim.className = 'upscrim'; scrim.id = 'syscrim';
+  const p = document.createElement('div');
+  p.className = 'uppanel'; p.id = 'sypanel';
+  const body =
+    '<div class="row"><button class="btn small" id="sy_recv">Λήπτης</button><button class="btn small" id="sy_send">Αποστολέας</button><button class="btn small warn" id="sy_stop">Στοπ</button></div>' +
+    '<div class="row"><input type="text" id="sy_addr" placeholder="ip:port του λήπτη" value="' + (S.addrIn || '') + '"></div>' +
+    '<div class="row"><input type="text" id="sy_token" placeholder="token λήπτη" value="' + (S.tokenIn || '') + '"></div>' +
+    (S.role === 'recv' && S.addr ? '<div class="upnote">Δώσε στο άλλο μηχάνημα:<br><strong>' + S.addr + '</strong><br>token: <strong>' + S.token + '</strong></div>' : '') +
     '<p class="muted" id="sy_stat">' + S.status + '</p>';
+  p.innerHTML = '<div class="uphead"><strong>Συγχρονισμός LAN</strong><button class="upx" id="sy_x" aria-label="Κλείσιμο">×</button></div><div class="upbody">' + body + '</div><div class="upfoot"><button class="btn small" id="sy_close">Κλείσιμο</button></div>';
+  root.appendChild(scrim); root.appendChild(p);
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+  on('sy_x', () => { S.open = false; panel(); });
+  on('sy_close', () => { S.open = false; panel(); });
+  on('sy_recv', startReceiver);
+  on('sy_send', startSender);
+  on('sy_stop', stop);
+  const ai = document.getElementById('sy_addr'); if (ai) ai.oninput = e => { S.addrIn = e.target.value; };
+  const ti = document.getElementById('sy_token'); if (ti) ti.oninput = e => { S.tokenIn = e.target.value; };
+  badge();
 }
+const stat = t => { S.status = t; const el = typeof document !== 'undefined' && document.getElementById('sy_stat'); if (el) el.textContent = t; };
+function randToken() { const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
 async function cut() { const u = U(); if (!u) return; try { await u.SyncServer.stop(); } catch {} try { await u.IntranetUpdater.netClose(); } catch {} }
 async function startReceiver() {
-  const u = U(); if (!u) { stat('Μόνο σε συσκευή.'); return; }
+  const u = U(); if (!u) { stat('Μόνο σε συσκευή.'); panel(); return; }
   try {
     await u.IntranetUpdater.netOpen();
     S.keys = await partyKeys(); S.key = null; S.token = randToken(); S.role = 'recv';
     const r = await u.SyncServer.start({ token: S.token, port: 0 });
     S.addr = r.ip + ':' + r.port;
-    stat('Αναμονή: ' + S.addr + ' · token ' + S.token);
-    u.SyncServer.addListener('request', e => { handleReq(e).catch(err => stat('Σφάλμα: ' + err.message)); });
-  } catch (e) { await cut(); stat('Αποτυχία: ' + (e.message || e)); }
+    stat('Αναμονή αποστολέα…');
+    panel();
+    u.SyncServer.addListener('request', e => { handleReq(e).catch(err => { stat('Σφάλμα: ' + err.message); panel(); }); });
+  } catch (e) { await cut(); S.role = null; stat('Αποτυχία: ' + (e.message || e)); panel(); }
 }
 export async function handleReq(e) {
   const u = U();
@@ -44,19 +69,20 @@ export async function handleReq(e) {
     stat('Ελήφθησαν + συγχωνεύτηκαν: ' + S.counts.items + ' αντικείμενα. Η σύνδεση κόπηκε.');
     await reply({ ok: true, counts: S.counts });
     await cut();
+    S.role = null;
+    panel();
     if (D.render) D.render();
     return;
   }
   return reply({ error: 'unknown' }, 404);
 }
 async function startSender() {
-  const u = U(); if (!u) { stat('Μόνο σε συσκευή.'); return; }
-  const addr = (document.getElementById('sy_addr') || {}).value || S.addr;
-  const token = (document.getElementById('sy_token') || {}).value || S.token;
-  if (!addr || !token) { stat('Βάλε ip:port και token του λήπτη.'); return; }
+  const u = U(); if (!u) { stat('Μόνο σε συσκευή.'); panel(); return; }
+  const addr = S.addrIn || S.addr, token = S.tokenIn || S.token;
+  if (!addr || !token) { stat('Βάλε ip:port και token του λήπτη.'); panel(); return; }
   try {
     await u.IntranetUpdater.netOpen();
-    S.role = 'send';
+    S.role = 'send'; panel();
     const base = 'http://' + addr + '/intranet-sync/' + token + '/';
     stat('Pairing…');
     const h = await u.IntranetUpdater.syncPost({ url: base + 'hello', body: '' });
@@ -71,15 +97,14 @@ async function startSender() {
     S.counts = JSON.parse(d.text).counts;
     stat('Εστάλησαν: ' + (S.counts ? S.counts.items : '?') + ' αντικείμενα. Η σύνδεση κόπηκε.');
   } catch (e) { stat('Αποτυχία: ' + (e.message || e)); }
-  finally { await cut(); }
+  finally { await cut(); S.role = null; panel(); }
 }
-async function stop() { await cut(); S.role = null; stat('Σταμάτησε. Η σύνδεση κόπηκε.'); }
+async function stop() { await cut(); S.role = null; stat('Σταμάτησε. Η σύνδεση κόπηκε.'); panel(); }
 export function wireSync() {
-  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
-  on('sy_recv', startReceiver);
-  on('sy_send', startSender);
-  on('sy_stop', stop);
+  const b = document.getElementById('sybtn');
+  if (b) b.onclick = () => { S.open = true; panel(); };
+  badge();
 }
 export function __testState() { return S; }
 export async function __testReceiver() { await startReceiver(); }
-export async function __testSender(addr, token) { S.addr = addr; S.token = token; await startSender(); }
+export async function __testSender(addr, token) { S.addrIn = addr; S.tokenIn = token; await startSender(); }
