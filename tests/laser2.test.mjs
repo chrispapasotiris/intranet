@@ -6,6 +6,7 @@ const ctx = () => {
   return {
     calls, lineCap: '', lineWidth: 0, globalAlpha: 1, strokeStyle: '', fillStyle: '', shadowBlur: 0, shadowColor: '',
     clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, moveTo(x, y) { calls.moves.push([x, y]); }, lineTo(x, y) { calls.moves.push([x, y]); }, closePath() {},
+    quadraticCurveTo() {},
     stroke() { calls.strokes.push({ w: this.lineWidth, style: this.strokeStyle }); },
     fill(rule) { calls.fills.push({ rule, style: this.fillStyle, alpha: this.globalAlpha }); }, clip(rule) { calls.clips.push(rule); },
     arc(x, y, r) { calls.arcs.push([x, y, r]); }, drawImage() {}, setTransform() {},
@@ -35,10 +36,15 @@ test('ίσα μήκη προβολέων· οι λεπίδες αποκλίνο�
   assert.equal(r0.dev, 0);
   assert.ok(rm.dev > 0);
   assert.equal(r1.dev, 0);
+  const radii = [0, 2, 4, 6].map(i => Math.hypot(rm.holeLocal[i][0] - 200, rm.holeLocal[i][1] - 300));
+  assert.ok(Math.max(...radii) - Math.min(...radii) < 1e-6);
   const g = ctx();
   laserFrame2(g, 400, 600, 0.5, '#ff00ff', surf());
   assert.equal(g.calls.strokes.filter(s => s.w === 10).length, 4);
   assert.equal(g.calls.strokes.filter(s => s.w === 4).length, 4);
+  assert.equal(g.calls.strokes.filter(s => s.w === 2.2).length, 4);
+  assert.ok(g.calls.strokes.filter(s => s.w === 1).length >= 12);
+  assert.ok(g.calls.arcs.length > 8);
 });
 test('καμία επιφάνεια-υποκατάσταστο στον καμβά· μόνο λεπίδες/ακμή/αρχή', () => {
   const s = surf();

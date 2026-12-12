@@ -8,6 +8,7 @@ const ctx = () => {
     lineCap: '', lineWidth: 0, globalAlpha: 1, strokeStyle: '', fillStyle: '', shadowBlur: 0, shadowColor: '',
     clearRect() { calls.clears++; },
     beginPath() {}, moveTo() {}, lineTo(x, y) { calls.last = [x, y]; },
+    quadraticCurveTo() {},
     stroke() { calls.strokes.push({ style: this.strokeStyle, w: this.lineWidth, alpha: this.globalAlpha, to: calls.last }); },
     arc() { calls.arcs++; }, fill() {},
     createRadialGradient() { calls.grads++; return { addColorStop() {} }; },

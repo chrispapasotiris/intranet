@@ -2207,7 +2207,7 @@ function mountLyricsPanel() {
       panel.style.clipPath = anim === '2' ? 'polygon(0px 0px,0px 0px,0px 0px)' : 'inset(0 0 100% 0)';
     }
     const lead = d.querySelector('.pj-lead');
-    if (cv) lyrLaserStop = mountLaser(cv, col, anim === '2' ? 4000 : 870,
+    if (cv) lyrLaserStop = mountLaser(cv, col, anim === '2' ? 2600 : 870,
       () => { if (panel) { panel.style.clipPath = ''; panel.style.opacity = '1'; } if (lead) lead.classList.add('pj-done'); },
       (se, closed, poly) => {
         if (panel) {

@@ -2,6 +2,51 @@ import { hexRgb, rgbaStr } from './color.js';
 // Πλάσμα-λέιζερ: δύο ακτίνες αναδύονται από το βάθος, στραμμένες στις πάνω γωνίες και
 // περιστρεφόμενες προς τις κάτω· κάθε οριζόντιο pixel row του πλαισίου ανάβει ζωντανά
 // ανάμεσά τους, συσσωρευμένο σε επιφάνεια-καμβά ώστε να μην ξανασχεδιάζεται.
+function ionBeam(g, a, b, rgb, time, seed, power) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const L = Math.hypot(dx, dy) || 1;
+  const px = -dy / L, py = dx / L;
+  g.lineCap = 'round';
+  g.strokeStyle = rgbaStr(rgb, 0.30); g.lineWidth = 10; g.shadowColor = rgbaStr(rgb, 0.9); g.shadowBlur = 22;
+  g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+  const n = 12;
+  const path = (amp, from) => {
+    g.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const u = from + (1 - from) * i / n;
+      const j = Math.sin(u * 23 + time * 0.02 + seed * 7) * amp * Math.sin(u * Math.PI);
+      const x = a[0] + dx * u + px * j, y = a[1] + dy * u + py * j;
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+  };
+  g.shadowBlur = 12; g.strokeStyle = rgbaStr(rgb, 0.9); g.lineWidth = 4; path(2.4 * power, 0);
+  g.shadowBlur = 0; g.strokeStyle = '#ffffff'; g.lineWidth = 2.2; g.globalAlpha = 0.95; path(1.1 * power, 0.18);
+  g.globalAlpha = 1;
+  g.lineWidth = 1; g.shadowBlur = 6;
+  for (let k = 0; k < 3; k++) {
+    const u = 0.3 + 0.2 * k + 0.05 * Math.sin(time * 0.013 + seed + k);
+    const x = a[0] + dx * u, y = a[1] + dy * u;
+    const sgn = (k % 2 ? 1 : -1);
+    const ex = x + px * sgn * (14 + 8 * Math.sin(time * 0.017 + k + seed)) + dx * 0.06;
+    const ey = y + py * sgn * (14 + 8 * Math.cos(time * 0.015 + k)) + dy * 0.06;
+    g.strokeStyle = rgbaStr(rgb, 0.35);
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + px * sgn * 8 + dx * 0.03, y + py * sgn * 8 + dy * 0.03, ex, ey); g.stroke();
+  }
+  g.shadowBlur = 0;
+  const gr = g.createRadialGradient(b[0], b[1], 0, b[0], b[1], 30 * power);
+  gr.addColorStop(0, 'rgba(255,255,255,0.95)');
+  gr.addColorStop(0.3, rgbaStr(rgb, 0.55));
+  gr.addColorStop(1, rgbaStr(rgb, 0));
+  g.fillStyle = gr; g.beginPath(); g.arc(b[0], b[1], 30 * power, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = rgbaStr(rgb, 0.8); g.lineWidth = 1;
+  for (let k = 0; k < 6; k++) {
+    const ang = seed * 3 + k * 1.047 + time * 0.004;
+    const r1 = 10 + 8 * ((k * 37 + Math.floor(time / 40)) % 3);
+    g.beginPath(); g.moveTo(b[0] + Math.cos(ang) * 4, b[1] + Math.sin(ang) * 4); g.lineTo(b[0] + Math.cos(ang) * r1, b[1] + Math.sin(ang) * r1); g.stroke();
+  }
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(b[0], b[1], 2.6, 0, Math.PI * 2); g.fill();
+}
 export const proj = (f, z) => f / (f - z);
 function row(g, w, i, h, color) {
   g.strokeStyle = color;
@@ -30,20 +75,9 @@ export function laserFrame(g, w, h, t, color, surf) {
   }
   g.lineCap = 'round';
   const ex = px(cx), ey = py(cy);
-  const beam = (x2, y2) => {
-    const X = px(x2), Y = py(y2);
-    g.shadowColor = color; g.shadowBlur = 20;
-    g.strokeStyle = color; g.globalAlpha = 0.35; g.lineWidth = 9;
-    g.beginPath(); g.moveTo(ex, ey); g.lineTo(X, Y); g.stroke();
-    g.globalAlpha = 0.92; g.lineWidth = 3.5; g.shadowBlur = 10;
-    g.beginPath(); g.moveTo(ex, ey); g.lineTo(X, Y); g.stroke();
-    g.shadowBlur = 0; g.globalAlpha = 1; g.strokeStyle = '#ffffff'; g.lineWidth = 1.4;
-    g.beginPath(); g.moveTo(ex, ey); g.lineTo(X, Y); g.stroke();
-    g.fillStyle = '#ffffff'; g.shadowColor = color; g.shadowBlur = 14;
-    g.beginPath(); g.arc(X, Y, 2.6, 0, Math.PI * 2); g.fill();
-    g.shadowBlur = 0;
-  };
-  beam(0, y); beam(w, y);
+  const rgb1 = hexRgb(color);
+  ionBeam(g, [ex, ey], [px(0), py(y)], rgb1, t * 4000, 1, s);
+  ionBeam(g, [ex, ey], [px(w), py(y)], rgb1, t * 4000, 2, s);
   const r = 10 * s + 4;
   const grad = g.createRadialGradient(ex, ey, 0, ex, ey, r * 3);
   grad.addColorStop(0, '#ffffff');
@@ -104,13 +138,13 @@ export function laserFrame2(g, w, h, t, color, surf) {
     return pts;
   };
   const R0 = Math.max((h / 2) / cosT, w / 2) / Math.cos(Math.PI / 8) * 1.2;
-  const phi = pe * 1.6;
+  const phi = pe * 2.6;
   const k = 1 - pe;
   const holeLocal = oct(R0 * k, phi);
   const inner = holeLocal.map(Pc);
-  const dev = Math.sin(pe * Math.PI);
+  const dev = (pe <= 0 || pe >= 1) ? 0 : Math.sin(pe * Math.PI);
   const beamLocal = [0, 2, 4, 6].map((vi, i) => {
-    const da = dev * (0.10 + 0.05 * ((i * 7) % 3)) * (i % 2 ? 1 : -1);
+    const da = dev * (0.16 + 0.06 * ((i * 7) % 3)) * (i % 2 ? 1 : -1);
     const dr = 1 + Math.sin(pe * Math.PI * 2 + i * 1.7) * 0.05 * k;
     const x = (holeLocal[vi][0] - cx) * dr, y = (holeLocal[vi][1] - cy) * dr;
     const c = Math.cos(da), q = Math.sin(da);
@@ -157,21 +191,7 @@ export function laserFrame2(g, w, h, t, color, surf) {
   g.strokeStyle = '#ffffff'; g.lineWidth = 1.3; g.shadowBlur = 0; g.globalAlpha = 0.95;
   g.beginPath(); inner.forEach((pt, i) => i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])); g.closePath(); g.stroke();
   for (let i = 0; i < 4; i++) {
-    const a = beamLocal[i];
-    const grad = g.createLinearGradient(origin[0], origin[1], a[0], a[1]);
-    grad.addColorStop(0, rgbaStr(rgb, 0.10));
-    grad.addColorStop(0.45, rgbaStr(rgb, 0.55));
-    grad.addColorStop(1, rgbaStr(rgb, 0.95));
-    g.strokeStyle = color; g.globalAlpha = 0.30; g.lineWidth = 10; g.shadowColor = color; g.shadowBlur = 20;
-    g.beginPath(); g.moveTo(origin[0], origin[1]); g.lineTo(a[0], a[1]); g.stroke();
-    g.strokeStyle = grad; g.globalAlpha = 1; g.lineWidth = 4; g.shadowBlur = 10;
-    g.beginPath(); g.moveTo(origin[0], origin[1]); g.lineTo(a[0], a[1]); g.stroke();
-    const mx = origin[0] + (a[0] - origin[0]) * 0.35, my = origin[1] + (a[1] - origin[1]) * 0.35;
-    g.strokeStyle = '#ffffff'; g.globalAlpha = 0.9; g.lineWidth = 1.6; g.shadowBlur = 0;
-    g.beginPath(); g.moveTo(mx, my); g.lineTo(a[0], a[1]); g.stroke();
-    g.fillStyle = '#ffffff'; g.shadowColor = color; g.shadowBlur = 12;
-    g.beginPath(); g.arc(a[0], a[1], 2.6, 0, Math.PI * 2); g.fill();
-    g.shadowBlur = 0;
+    ionBeam(g, origin, beamLocal[i], rgb, t * 4000, i, 1);
   }
   const or = 3 * es + 1;
   g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 14;
