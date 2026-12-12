@@ -150,7 +150,7 @@ for (const i of store.data.items) {
   if (typeof i.seenAt !== 'string') { i.seenAt = ''; ch = true; }
   if (!Array.isArray(i.collectionIds)) { i.collectionIds = []; ch = true; }
   if (typeof i.ocrText !== 'string') { i.ocrText = ''; ch = true; }
-  if (i.kind === 'audio' && i.filePath && i.coverPath !== i.filePath + '.cover.jpg') { i.coverPath = i.filePath + '.cover.jpg'; ch = true; }
+  if (i.kind === 'audio' && i.filePath && (i.coverPath === undefined || i.coverPath === null || i.coverPath === '')) { i.coverPath = i.filePath + '.cover.jpg'; ch = true; }
   if (ch) { i.updatedAt = new Date().toISOString(); fix.push(i); }
 }
 if (fix.length) await store.bulkUpsert('items', fix);
@@ -2764,6 +2764,22 @@ document.addEventListener('click', e => {
   const meta = (t.id || '') + ' ' + (t.className || '') + ' ' + (t.getAttribute('aria-label') || '');
   if (txt === '‹' || txt === '<' || txt === '←' || /(^|[\s_-])(back|πισω|πίσω)([\s_-]|$)/i.test(meta)) exitSelectionMode();
 }, true);
+try {
+  const SO = P() && P().ScreenOrientation;
+  if (SO && SO.lock) SO.lock({ orientation: 'portrait' });
+} catch {}
+try {
+  if (screen.orientation && screen.orientation.lock)
+    screen.orientation.lock('portrait').catch(() => {});
+} catch {}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden === false) {
+    try {
+      const SO = P() && P().ScreenOrientation;
+      if (SO && SO.lock) SO.lock({ orientation: 'portrait' });
+    } catch {}
+  }
+});
 window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); },
   setViewer: v => { viewer = v; render(); },
   navigateBack, uiState: () => ({ world, mSel, viewer, drawerOpen, selMode: sel.mode }),

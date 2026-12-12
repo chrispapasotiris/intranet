@@ -39,6 +39,7 @@ test('minimize: chip παντού, auto-min έξω από το now, auto-restore
   await H.store.upsert('items', { ...it, lyrics: '[00:01.00]alpha\n[00:04.00]beta' });
   H.setSel('now'); H.render();
   document.getElementById('lyr_affordance').click();
+  const hostM = document.createElement('div'); hostM.id = 'miniplayer'; document.body.appendChild(hostM);
   assert.ok(document.getElementById('lyrics_panel_container'));
   const host0 = document.createElement('div'); host0.id = 'miniplayer'; document.body.appendChild(host0);
   H.minimizeLyrics();
@@ -48,16 +49,17 @@ test('minimize: chip παντού, auto-min έξω από το now, auto-restore
   host0.remove();
   H.restoreLyrics();
   assert.ok(document.getElementById('lyrics_panel_container'));
-  assert.equal(document.getElementById('lyrchip'), null);
+  assert.equal(document.getElementById('lyrhandle'), null);
   H.lyricsViewChange('other');
   assert.equal(document.getElementById('lyrics_panel_container'), null);
-  assert.ok(document.getElementById('lyrchip'));
+  assert.ok(document.getElementById('lyrhandle'));
   H.lyricsViewChange('now');
   assert.ok(document.getElementById('lyrics_panel_container'));
-  assert.equal(document.getElementById('lyrchip'), null);
+  assert.equal(document.getElementById('lyrhandle'), null);
   H.closeLyrics();
-  assert.equal(document.getElementById('lyrchip'), null);
+  assert.equal(document.getElementById('lyrhandle'), null);
   assert.equal(H.lyricsState().on, false);
+  hostM.remove();
 });
 test('manual minimize δεν αναιρείται από την πλοήγηση', async () => {
   H.resetLyrics();
