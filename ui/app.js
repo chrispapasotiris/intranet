@@ -38,7 +38,7 @@ const lyrCache = new Map();
 let lyrPanelKey = '';
 let lyrLaserStop = null;
 let lyrSyncStop = null;
-let lyricsMin = false, lyricsAutoMin = false, chipTimer = null;
+let lyricsMin = false, lyricsAutoMin = false, chipTimer = null, lyrRestoreSlide = false;
 
 let app = document.getElementById('app');
 const overlayRoot = document.createElement('div');
@@ -269,6 +269,12 @@ function restoreUi() {
   if (u.currentId && store.data.creators.some(c => c.id === u.currentId && !c.deleted)) currentId = u.currentId;
   if (u.colId && (u.colId === '__later' || store.live('collections').some(c => c.id === u.colId))) colId = u.colId;
   if (u.mSel) mSel = u.mSel;
+}
+function exitSelectionMode() {
+  document.querySelectorAll('.selbar, #selbar, .selectionbar, #selectionbar, [data-selbar]').forEach(n => n.remove());
+  document.querySelectorAll('.selbox input, input.selbox').forEach(c => { c.checked = false; });
+  document.body.classList.remove('selecting');
+  try { render(); } catch {}
 }
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
@@ -2168,6 +2174,8 @@ function mountLyricsChip() {
   const cur = Q[PS.index];
   const live = cur ? (store.live('items').find(x => x.id === cur.id) || cur) : null;
   if (!live) return;
+  const rawChip = lyrCache.get(live.id) || live.lyrics || '';
+  if (!rawChip.trim()) return;
   const selHost = document.querySelector('#miniplayer, .miniplayer, #minibar, .minibar, #npmini, .npmini, #nowmini, .nowmini');
   const bar = selHost ? null : findMiniBar();
   const b = document.createElement('button');
@@ -2176,22 +2184,28 @@ function mountLyricsChip() {
     b.id = 'lyrhandle'; b.className = 'lyrhandle';
     b.style.position = 'absolute';
     b.style.bottom = '100%';
-    b.style.left = '50%';
-    b.style.transform = 'translateX(-50%)';
-    b.style.marginBottom = '4px';
+    b.style.left = '0';
+    b.style.right = '0';
+    b.style.width = 'auto';
+    b.style.transform = 'translateY(50%)';
+    b.style.marginBottom = '0';
+    b.style.borderRadius = (getComputedStyle(selHost).borderTopLeftRadius || '14px') + ' ' + (getComputedStyle(selHost).borderTopLeftRadius || '14px') + ' 0 0';
     selHost.appendChild(b);
   } else if (bar) {
     const r = bar.getBoundingClientRect();
     const vh = window.innerHeight || 800;
     b.id = 'lyrhandle'; b.className = 'lyrhandle';
     b.style.position = 'fixed';
-    b.style.left = (r.left + r.width / 2) + 'px';
-    b.style.bottom = (vh - r.top + 4) + 'px';
-    b.style.transform = 'translateX(-50%)';
+    b.style.left = r.left + 'px';
+    b.style.width = r.width + 'px';
+    b.style.bottom = (vh - r.top) + 'px';
+    b.style.transform = 'translateY(50%)';
     b.style.zIndex = '119';
+    b.style.borderRadius = (getComputedStyle(bar).borderTopLeftRadius || '14px') + ' ' + (getComputedStyle(bar).borderTopLeftRadius || '14px') + ' 0 0';
     document.body.appendChild(b);
   } else {
     b.id = 'lyrchip'; b.className = 'lyrhandle lyrchip-thin';
+    b.style.left = '0'; b.style.right = '0'; b.style.width = 'auto'; b.style.transform = 'none';
     document.body.appendChild(b);
   }
   b.onclick = () => restoreLyrics();
@@ -2211,25 +2225,24 @@ function minimizeLyrics() {
   mountLyricsPanel(); mountLyricsChip();
 }
 function restoreLyrics() {
-  lyricsMin = false; lyricsAutoMin = false;
+  lyricsMin = false; lyricsAutoMin = false; lyrRestoreSlide = true;
   mountLyricsPanel(); mountLyricsChip();
-  const p = document.querySelector('#lyrics_panel_container .lyrics-panel');
-  if (p) { p.style.transform = 'translateY(16px)'; requestAnimationFrame(() => { p.style.transform = ''; }); }
 }
 function lyricsOnViewChange(v) {
   if (!lyricsOn) return;
   if (v !== 'now') {
     if (!lyricsMin) { lyricsMin = true; lyricsAutoMin = true; mountLyricsPanel(); mountLyricsChip(); }
   } else if (lyricsAutoMin) {
-    lyricsMin = false; lyricsAutoMin = false; mountLyricsPanel(); mountLyricsChip();
+    lyricsMin = false; lyricsAutoMin = false; lyrRestoreSlide = true; mountLyricsPanel(); mountLyricsChip();
   }
 }
 function mountLyricsPanel() {
   const cur = Q[PS.index];
   const live = cur ? (store.live('items').find(x => x.id === cur.id) || cur) : null;
   const raw = live ? (lyrCache.get(live.id) || live.lyrics || '') : '';
-  const anim = prefs.lyricsAnim === '3' ? '3' : prefs.lyricsAnim === '2' ? '2' : (prefs.lyricsAnim === '1' || prefs.lyricsAnim === 'projector') ? '1' : 'default';
-  const key = lyricsOn && raw.trim() ? live.id + '|' + anim + '|' + raw.length : '';
+  const animPref = prefs.lyricsAnim === '3' ? '3' : prefs.lyricsAnim === '2' ? '2' : (prefs.lyricsAnim === '1' || prefs.lyricsAnim === 'projector') ? '1' : 'default';
+  const anim = lyrRestoreSlide ? 'default' : animPref;
+  const key = lyricsOn && raw.trim() ? live.id + '|' + animPref + '|' + raw.length : '';
   const old = document.getElementById('lyrics_panel_container');
   if (lyricsMin) {
     if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; }
@@ -2239,7 +2252,7 @@ function mountLyricsPanel() {
     mountLyricsChip();
     return;
   }
-  if (!key) { if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; } if (old) old.remove(); lyrPanelKey = ''; return; }
+  if (!key) { if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; } if (old) old.remove(); lyrPanelKey = ''; mountLyricsChip(); return; }
   if (old && lyrPanelKey === key) return;
   if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; }
   if (old) old.remove();
@@ -2292,6 +2305,12 @@ function mountLyricsPanel() {
     };
     raf = rAF(tick);
     lyrSyncStop = () => { alive = false; cAF(raf); };
+  }
+  if (lyrRestoreSlide && panelEl) {
+    panelEl.style.transition = 'transform .32s cubic-bezier(.22,.9,.3,1)';
+    panelEl.style.transform = 'translateY(102%)';
+    requestAnimationFrame(() => { panelEl.style.transform = ''; });
+    lyrRestoreSlide = false;
   }
   let gripEl = d.querySelector('.lyr-grip');
   const topEl = d.querySelector('.lyr-top');
@@ -2721,10 +2740,17 @@ if (window.__INTRANET_TEST__) (function () {
     lyricsOnViewChange(app.textContent.includes('Τώρα παίζει') ? 'now' : 'other');
   }).observe(app, { childList: true });
 })();
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('button, [role="button"], a');
+  if (!t) return;
+  const txt = (t.textContent || '').trim();
+  const meta = (t.id || '') + ' ' + (t.className || '') + ' ' + (t.getAttribute('aria-label') || '');
+  if (txt === '‹' || txt === '<' || txt === '←' || /back|πισω|πίσω/i.test(meta)) exitSelectionMode();
+}, true);
 window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); },
   setViewer: v => { viewer = v; render(); },
   navigateBack, uiState: () => ({ world, mSel, viewer, drawerOpen, selMode: sel.mode }),
-  selEnter, selApply, selState: () => sel, openLyricsEditor, closeLyrics, minimizeLyrics, restoreLyrics, lyricsViewChange: lyricsOnViewChange, lyricsState: () => ({ on: lyricsOn, min: lyricsMin }), setLyricsAnim: v => { prefs = savePrefs({ lyricsAnim: v }); lyrPanelKey = ''; mountLyricsPanel(); }, lyricsOn: () => lyricsOn, resetLyrics: () => { lyricsOn = false; lyrPanelKey = ''; mountLyricsPanel(); mountLyricsAffordance(); },
+  selEnter, selApply, selState: () => sel, exitSelectionMode, selectionState: () => ({ on: false, count: 0 }), openLyricsEditor, closeLyrics, minimizeLyrics, restoreLyrics, lyricsViewChange: lyricsOnViewChange, lyricsState: () => ({ on: lyricsOn, min: lyricsMin }), setLyricsAnim: v => { prefs = savePrefs({ lyricsAnim: v }); lyrPanelKey = ''; mountLyricsPanel(); }, lyricsOn: () => lyricsOn, resetLyrics: () => { lyricsOn = false; lyrPanelKey = ''; mountLyricsPanel(); mountLyricsAffordance(); },
   dismissMini, undoMini, moveQueue, restoreQueue, saveQueue, deleteTrack, showUndoPill, miniHidden: () => !!miniHidden, queueIds: () => Q.map(x => x.id), psIndex: () => PS.index,
   exportNow: async pass => { const j = await sealBackup(store.exportData()); return pass ? encryptBackup(j, pass) : j; },
   importNow: async (text, pass) => {

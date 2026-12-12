@@ -864,3 +864,12 @@ html[data-world="visual"] #mfav { display: none; }
 
 .lyrics-panel{transition:transform .25s ease, opacity .2s ease}
 .lyrhandle span{letter-spacing:.16em;font-size:10px;text-transform:lowercase}
+
+.lyrhandle{border-radius:0;border-left:0;border-right:0;padding:3px 0;background:color-mix(in srgb,var(--surface,#191d21) 88%,transparent);border-top:1px solid color-mix(in srgb,var(--tertiary) 55%,transparent);border-bottom:1px solid color-mix(in srgb,var(--tertiary) 35%,transparent);justify-content:center;box-shadow:0 -2px 10px color-mix(in srgb,var(--tertiary) 22%,transparent)}
+.lyrhandle::before,.lyr-grip::before{content:'';position:absolute;inset:-12px -10px;background:transparent;pointer-events:auto}
+.lyr-grip{position:relative}
+.lyrchip-thin{bottom:calc(10px + env(safe-area-inset-bottom))}
+
+.lyrhandle{border-radius:14px 14px 0 0;border:0;background:linear-gradient(100deg,color-mix(in srgb,var(--tertiary) 86%,#8a2be2),color-mix(in srgb,var(--tertiary) 58%,#5a2ea6));color:#fff;box-shadow:0 -3px 14px color-mix(in srgb,var(--tertiary) 45%,transparent);text-shadow:0 1px 6px color-mix(in srgb,#000 45%,transparent)}
+.lyrhandle span{color:#fff}
+.lyrhandle-bar{background:#fff}
