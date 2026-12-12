@@ -33,6 +33,7 @@ test('χωρίς στίχους: βελάκι εισαγωγής, ΚΑΝΕΝΑ �
   assert.ok(!document.body.textContent.includes('Δεν βρέθηκαν'));
 });
 test('με στίχους: το βελάκι γίνεται διακόπτης on/off και το πάνελ εμφανίζεται μόνο όταν είναι on', async () => {
+  H.resetLyrics();
   const it = H.store.live('items')[0];
   await H.store.upsert('items', { ...it, lyrics: '[00:01.00]πρώτος στίχος\n[00:05.00]δεύτερος' });
   H.render();
@@ -63,6 +64,7 @@ test('το βελάκι εισαγωγής ανοίγει το πλαίσιο ε
 });
 
 test('με στίχους: κουμπί-κείμενο Στίχοι OFF/ON και προφίλ προβολέα στο πάνελ', async () => {
+  H.resetLyrics();
   const it = H.store.live('items')[0];
   await H.store.upsert('items', { ...it, lyrics: '[00:01.00]α' });
   H.setSel('now'); H.render();
@@ -75,4 +77,78 @@ test('με στίχους: κουμπί-κείμενο Στίχοι OFF/ON κα�
   assert.ok(c.className.startsWith('lyr-anim-'));
   assert.ok(document.getElementById('lyr_anim'));
   b2.click();
+});
+
+test('προβολέας: φακός στο κέντρο, ακτίνες αριστερά/δεξιά, σαρώσεις πάνω→κάτω', async () => {
+  H.resetLyrics();
+  H.setLyricsAnim('1');
+  const it = H.store.live('items')[0];
+  await H.store.upsert('items', { ...it, lyrics: '[00:01.00]α' });
+  H.setSel('now'); H.render();
+  document.getElementById('lyr_affordance').click();
+  const c = document.getElementById('lyrics_panel_container');
+  for (const cls of ['pj-stage','pj-canvas','lyr-bracket'])
+    assert.ok(c.querySelector('.' + cls), cls);
+  assert.ok(c.querySelector('.pj-canvas'));
+  assert.ok(c.querySelector('.pj-lead'));
+  assert.ok(c.querySelector('.lyr-hull'));
+  assert.ok(c.querySelector('.lyr-hull').style.backgroundColor.startsWith('rgb('));
+  document.getElementById('lyr_affordance').click();
+});
+
+test('ο προβολέας παίζει ΜΙΑ φορά ανά άνοιγμα — τα render δεν τον ξαναρχίζουν', async () => {
+  H.resetLyrics();
+  H.setLyricsAnim('1');
+  const it = H.store.live('items')[0];
+  await H.store.upsert('items', { ...it, lyrics: '[00:01.00]α' });
+  H.setSel('now'); H.render();
+  document.getElementById('lyr_affordance').click();
+  const first = document.getElementById('lyrics_panel_container');
+  H.render(); H.render();
+  assert.equal(document.getElementById('lyrics_panel_container'), first);
+  const stage = first.querySelector('.pj-stage');
+  assert.ok(stage && stage.querySelector('.pj-canvas'));
+  document.getElementById('lyr_affordance').click();
+  assert.equal(document.getElementById('lyrics_panel_container'), null);
+  document.getElementById('lyr_affordance').click();
+  assert.notEqual(document.getElementById('lyrics_panel_container'), first);
+});
+
+test('συρτάρι: σύρσιμο προς τα κάτω κλείνει το πάνελ· δεν υπάρχει ×', async () => {
+  H.resetLyrics();
+  const it = H.store.live('items')[0];
+  await H.store.upsert('items', { ...it, lyrics: '[00:01.00]α' });
+  H.setSel('now'); H.render();
+  document.getElementById('lyr_affordance').click();
+  const c = document.getElementById('lyrics_panel_container');
+  assert.equal(c.querySelector('.lyrics-close'), null);
+  assert.ok(c.querySelector('.lyr-grip'));
+  const top = c.querySelector('.lyr-top');
+  const ev = (type, y) => top.dispatchEvent(new window.MouseEvent(type, { bubbles: true, clientY: y }));
+  ev('pointerdown', 100); ev('pointermove', 240); ev('pointerup', 240);
+  assert.equal(document.getElementById('lyrics_panel_container'), null);
+});
+
+test('τρεις τρόποι κλεισίματος: συρτάρι, ηλεκτρικό από το κουμπί, implosion από τριπλό tap', async () => {
+  H.resetLyrics();
+  H.setLyricsAnim('0');
+  const it = H.store.live('items')[0];
+  await H.store.upsert('items', { ...it, lyrics: '[00:01.00]α' });
+  H.setSel('now'); H.render();
+  const open = () => document.getElementById('lyr_affordance').click();
+  open();
+  assert.ok(document.getElementById('lyrics_panel_container'));
+  document.getElementById('lyr_affordance').click();
+  await new Promise(r => setTimeout(r, 60));
+  assert.equal(document.getElementById('lyrics_panel_container'), null);
+  open();
+  const panel = document.querySelector('#lyrics_panel_container .lyrics-panel');
+  const tap = y => { panel.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientY: y })); panel.dispatchEvent(new window.MouseEvent('pointerup', { bubbles: true, clientY: y })); };
+  tap(200); tap(200); tap(200);
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(document.getElementById('lyrics_panel_container'), null);
+  open();
+  const opts = Array.from(document.getElementById('lyr_anim').options).map(o => o.value);
+  assert.deepEqual(opts, ['0', '1']);
+  assert.equal(document.querySelector('.lyr-status'), null);
 });

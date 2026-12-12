@@ -38,9 +38,7 @@ test('back: selection → λίστα → αποθετήριο → visual, και
   assert.notEqual(H.uiState().mSel, 'now');
   H.setSel('artist:c1');
   assert.equal(back.length, 1);
-  console.log('STATE BEFORE', JSON.stringify(H.uiState()));
   back[0]();
-  console.log('STATE AFTER', JSON.stringify(H.uiState()));
   assert.equal(H.uiState().mSel, null);
   back[0]();
   assert.equal(H.uiState().world, 'visual');

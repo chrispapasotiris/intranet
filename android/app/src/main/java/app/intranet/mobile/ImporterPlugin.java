@@ -482,4 +482,61 @@ public class ImporterPlugin extends Plugin {
             call.resolve(res);
         } catch (Exception e) { call.reject(e.getMessage()); }
     }
+
+    @PluginMethod
+    public void readBytes(PluginCall call) {
+        String path = call.getString("path");
+        if (path == null) { call.reject("path required"); return; }
+        try {
+            java.io.File f = new java.io.File(path);
+            if (!f.exists() || !f.isFile()) { call.reject("not a file"); return; }
+            byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
+            JSObject ret = new JSObject();
+            ret.put("data", android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP));
+            call.resolve(ret);
+        } catch (Exception e) { call.reject("read failed: " + e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void writeBytes(PluginCall call) {
+        String path = call.getString("path");
+        String data = call.getString("data");
+        if (path == null || data == null) { call.reject("path/data required"); return; }
+        try {
+            java.io.File f = new java.io.File(path);
+            java.io.File dir = f.getParentFile();
+            if (dir == null || !dir.canWrite()) { call.reject("directory not writable"); return; }
+            byte[] b = android.util.Base64.decode(data, android.util.Base64.NO_WRAP);
+            java.io.File tmp = new java.io.File(dir, f.getName() + ".tmp");
+            java.nio.file.Files.write(tmp.toPath(), b);
+            if (!tmp.renameTo(f)) {
+                java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("bytes", b.length);
+            call.resolve(ret);
+        } catch (Exception e) { call.reject("write failed: " + e.getMessage()); }
+    }
+
+
+    @PluginMethod
+    public void bootPing(PluginCall call) {
+        try {
+            java.io.File f = new java.io.File(getContext().getFilesDir(), "boot.txt");
+            java.nio.file.Files.write(f.toPath(), String.valueOf(System.currentTimeMillis()).getBytes());
+            JSObject r = new JSObject(); r.put("ok", true); call.resolve(r);
+        } catch (Exception e) { call.reject("bootPing failed: " + e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void crashReport(PluginCall call) {
+        String text = call.getString("text");
+        try {
+            java.io.File f = new java.io.File(getContext().getFilesDir(), "crash.txt");
+            java.nio.file.Files.write(f.toPath(), (text == null ? "unknown" : text).getBytes());
+            JSObject r = new JSObject(); r.put("ok", true); call.resolve(r);
+        } catch (Exception e) { call.reject("crashReport failed: " + e.getMessage()); }
+    }
+
 }

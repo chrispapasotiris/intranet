@@ -39,6 +39,7 @@ public class MainActivity extends BridgeActivity {
     ShareInPlugin.pending = getIntent();
     captureDeepLink(getIntent());
     super.onCreate(savedInstanceState);
+        try { java.io.File bf = new java.io.File(getFilesDir(), "boot_native.txt"); java.nio.file.Files.write(bf.toPath(), String.valueOf(System.currentTimeMillis()).getBytes()); } catch (Exception ignored) {}
     bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
     density = getResources().getDisplayMetrics().density;
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
