@@ -26,9 +26,9 @@ test('κίνηση 2: 4 ακτίνες ανά καρέ, δαχτυλίδια σ�
   const c = laserFrame2(g, 400, 600, 1.0, '#ff00ff', surf);
   assert.ok(a.se < b.se && b.se < c.se);
   assert.equal(c.done, true);
-  const beams = x => x.calls.strokes.filter(s => s.w === 8).length;
-  assert.equal(beams(g), 4);
-  assert.equal(beams(ctx()) , 0);
+  const one = ctx();
+  laserFrame2(one, 400, 600, 0.8, '#ff00ff', { canvas: {}, ctx: ctx(), drawn: 0, drawnRings: 0 });
+  assert.equal(one.calls.strokes.filter(s => s.w === 8).length, 4);
   assert.ok(surf.drawnRings > 0);
   assert.ok(g.calls.blits >= 1);
   assert.ok(c.calls.strokes.some(s => s.style === '#ffffff'));
