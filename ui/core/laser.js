@@ -66,13 +66,13 @@ export function mountLaser(canvas, color, dur, onDone, onProgress, mode = '1') {
   sc.width = W * dpr; sc.height = H * dpr;
   const sg = sc.getContext('2d');
   sg.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const surf = { canvas: sc, ctx: sg, drawn: 0 };
+  const surf = { canvas: sc, ctx: sg, drawn: 0, drawnRings: 0, drawnEdges: 0 };
   const t0 = performance.now();
   let raf = 0;
   const step = now => {
     const t = Math.min(1, (now - t0) / dur);
     const st = mode === '2' ? laserFrame2(g, W, H, t, color, surf) : laserFrame(g, W, H, t, color, surf);
-    if (onProgress) onProgress(st.se);
+    if (onProgress) onProgress(st.se, st.closed);
     if (t < 1) raf = requestAnimationFrame(step);
     else { canvas.classList.add('pj-done'); if (onDone) onDone(); }
   };
@@ -87,66 +87,43 @@ export function octagon(cx, cy, rx, ry, rot) {
   }
   return pts;
 }
-function polyPoint(pts, f) {
-  const n = pts.length;
-  const x = f * n;
-  const i = Math.floor(x) % n;
-  const j = (i + 1) % n;
-  const t = x - Math.floor(x);
-  return [pts[i][0] + (pts[j][0] - pts[i][0]) * t, pts[i][1] + (pts[j][1] - pts[i][1]) * t];
-}
-function strokePoly(g, pts, close) {
-  g.beginPath();
-  pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
-  if (close) g.closePath();
-  g.stroke();
-}
 export function laserFrame2(g, w, h, t, color, surf) {
   const depth = Math.min(1, t / 0.35);
   const s = proj(900, -1200 * (1 - depth));
-  const p = Math.max(0, Math.min(1, (t - 0.35) / 0.6));
+  const p = Math.max(0, Math.min(1, (t - 0.35) / 0.55));
   const pe = p * p * (3 - 2 * p);
   const cx = w / 2, cy = h / 2;
-  const R = 5;
-  const ring = k => {
-    const sc = 1.12 - 1.07 * (k / (R - 1));
-    return octagon(cx, cy, (w / 2) * sc * s, (h / 2) * sc * s, k * 0.1);
-  };
+  const C = [[0, 0], [w, 0], [w, h], [0, h]];
+  const M = [[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]];
+  const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  const P = pt => [cx + (pt[0] - cx) * s, cy + (pt[1] - cy) * s];
   g.clearRect(0, 0, w, h);
-  const idx = Math.min(R - 1, Math.floor(pe * R));
-  const f = pe * R - idx;
-  if (surf) {
-    while (surf.drawnRings < idx) {
-      const pts = ring(surf.drawnRings);
-      surf.ctx.strokeStyle = color; surf.ctx.globalAlpha = 0.30; surf.ctx.lineWidth = 2; surf.ctx.shadowColor = color; surf.ctx.shadowBlur = 10;
-      strokePoly(surf.ctx, pts, true);
-      surf.ctx.shadowBlur = 0; surf.ctx.globalAlpha = 1;
-      surf.drawnRings++;
-    }
-    g.drawImage(surf.canvas, 0, 0, w, h);
-  }
-  const cur = ring(idx);
-  const edges = Math.floor(f * 8);
-  const part = f * 8 - edges;
-  g.strokeStyle = color; g.lineWidth = 2.5; g.shadowColor = color; g.shadowBlur = 12; g.globalAlpha = 0.9;
-  g.beginPath();
-  g.moveTo(cur[0][0], cur[0][1]);
-  for (let i = 1; i <= edges; i++) g.lineTo(cur[i % 8][0], cur[i % 8][1]);
-  if (part > 0) { const tip = polyPoint(cur, f); g.lineTo(tip[0], tip[1]); }
-  g.stroke();
-  g.shadowBlur = 0; g.globalAlpha = 1;
-  const piv = [[-14, -14], [w + 14, -14], [w + 14, h + 14], [-14, h + 14]];
   g.lineCap = 'round';
+  g.strokeStyle = color; g.lineWidth = 2.5; g.shadowColor = color; g.shadowBlur = 12; g.globalAlpha = 0.9;
+  for (let e = 0; e < 4; e++) {
+    const a = P(C[e]), b = P(M[e]), c2 = P(C[(e + 1) % 4]);
+    const h1 = lerp(a, b, pe), h2 = lerp(c2, b, pe);
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(h1[0], h1[1]); g.stroke();
+    g.beginPath(); g.moveTo(c2[0], c2[1]); g.lineTo(h2[0], h2[1]); g.stroke();
+  }
+  if (surf && pe >= 1 && surf.drawnEdges < 4) {
+    surf.ctx.strokeStyle = color; surf.ctx.globalAlpha = 0.35; surf.ctx.lineWidth = 2; surf.ctx.shadowColor = color; surf.ctx.shadowBlur = 10;
+    surf.ctx.beginPath();
+    C.forEach((pt, i) => i ? surf.ctx.lineTo(pt[0], pt[1]) : surf.ctx.moveTo(pt[0], pt[1]));
+    surf.ctx.closePath(); surf.ctx.stroke();
+    surf.ctx.shadowBlur = 0; surf.ctx.globalAlpha = 1;
+    surf.drawnEdges = 4;
+  }
+  if (surf && surf.drawnEdges >= 4) g.drawImage(surf.canvas, 0, 0, w, h);
   for (let q = 0; q < 4; q++) {
-    const tip = polyPoint(cur, (f + q / 4) % 1);
-    const X = cx + (piv[q][0] - cx) * s, Y = cy + (piv[q][1] - cy) * s;
+    const tip = P(lerp(C[q], M[(q + 3) % 4], pe));
     g.strokeStyle = color; g.globalAlpha = 0.35; g.lineWidth = 8; g.shadowColor = color; g.shadowBlur = 18;
-    g.beginPath(); g.moveTo(X, Y); g.lineTo(tip[0], tip[1]); g.stroke();
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(tip[0], tip[1]); g.stroke();
     g.globalAlpha = 0.92; g.lineWidth = 3; g.shadowBlur = 8;
-    g.beginPath(); g.moveTo(X, Y); g.lineTo(tip[0], tip[1]); g.stroke();
-    g.strokeStyle = '#fff'; g.globalAlpha = 1; g.lineWidth = 1.2; g.shadowBlur = 0;
-    g.beginPath(); g.moveTo(X, Y); g.lineTo(tip[0], tip[1]); g.stroke();
-    g.fillStyle = '#fff'; g.shadowColor = color; g.shadowBlur = 12;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(tip[0], tip[1]); g.stroke();
+    g.strokeStyle = '#ffffff'; g.globalAlpha = 1; g.lineWidth = 1.2; g.shadowBlur = 0;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(tip[0], tip[1]); g.stroke();
+    g.fillStyle = '#ffffff'; g.shadowColor = color; g.shadowBlur = 12;
     g.beginPath(); g.arc(tip[0], tip[1], 2.4, 0, Math.PI * 2); g.fill();
     g.shadowBlur = 0;
   }
@@ -154,5 +131,5 @@ export function laserFrame2(g, w, h, t, color, surf) {
   const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r * 3);
   grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.25, color); grad.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grad; g.beginPath(); g.arc(cx, cy, r * 3, 0, Math.PI * 2); g.fill();
-  return { se: pe, done: t >= 1 };
+  return { se: pe, closed: pe >= 1, done: t >= 1 };
 }

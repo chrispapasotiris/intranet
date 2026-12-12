@@ -1,5 +1,6 @@
 import { parseLRC, lyricsViewHTML, readLyricsAuto, saveLyricsUnified } from './lyrics.js';
 import { mountLaser } from './core/laser.js';
+import { electricField } from './core/fx.js';
 import { Store } from './core/store.js';
 import { memoryAdapter } from './core/memory-adapter.js';
 import { idbAdapter } from './storage-idb.js';
@@ -2120,63 +2121,6 @@ function openLyricsEditor(id) {
     d.remove(); render();
   };
 }
-function electricField(r, col, dur) {
-  const cv = document.createElement('canvas');
-  cv.className = 'fx-canvas';
-  cv.style.cssText = 'position:fixed;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;z-index:130;pointer-events:none';
-  document.body.appendChild(cv);
-  const g = cv.getContext ? cv.getContext('2d') : null;
-  if (!g) { cv.remove(); return; }
-  const paths = [];
-  for (let i = 0; i < 3; i++) {
-    const pts = [];
-    const x = Math.random() < 0.5 ? 0 : r.width, y = Math.random() * r.height;
-    const tx = x === 0 ? r.width : 0, ty = Math.random() * r.height;
-    const n = 9;
-    pts.push([x, y]);
-    for (let k = 1; k <= n; k++) {
-      const f = k / n;
-      pts.push([x + (tx - x) * f + (Math.random() - 0.5) * 34, y + (ty - y) * f + (Math.random() - 0.5) * 40]);
-    }
-    const branches = [];
-    for (let b = 0; b < 2; b++) {
-      const at = 2 + Math.floor(Math.random() * (n - 3));
-      const bp = [[pts[at][0], pts[at][1]]];
-      let bx = pts[at][0], by = pts[at][1];
-      for (let k = 0; k < 3; k++) { bx += (Math.random() - 0.5) * 60; by += (Math.random() - 0.5) * 60; bp.push([bx, by]); }
-      branches.push(bp);
-    }
-    paths.push({ pts, branches, phase: Math.random() * 6.28 });
-  }
-  const t0 = performance.now();
-  const step = now => {
-    const t = (now - t0) / dur;
-    if (t >= 1) { cv.remove(); return; }
-    g.clearRect(0, 0, r.width, r.height);
-    const fade = t < 0.7 ? 1 : (1 - t) / 0.3;
-    const grow = Math.min(1, t / 0.25);
-    const jit = () => (Math.random() - 0.5) * 3;
-    g.lineCap = 'round';
-    for (const p of paths) {
-      const flick = 0.55 + 0.45 * Math.abs(Math.sin(now / 90 + p.phase));
-      const n = Math.max(2, Math.floor(p.pts.length * grow));
-      g.strokeStyle = col; g.globalAlpha = fade * flick * 0.5; g.lineWidth = 4; g.shadowColor = col; g.shadowBlur = 14;
-      g.beginPath();
-      for (let i = 0; i < n; i++) { const q = p.pts[i]; i ? g.lineTo(q[0] + jit(), q[1] + jit()) : g.moveTo(q[0] + jit(), q[1] + jit()); }
-      g.stroke();
-      g.strokeStyle = '#fff'; g.globalAlpha = fade * flick * 0.85; g.lineWidth = 1.2; g.shadowBlur = 0;
-      g.stroke();
-      for (const br of p.branches) {
-        g.strokeStyle = col; g.globalAlpha = fade * flick * 0.35; g.lineWidth = 2; g.shadowColor = col; g.shadowBlur = 8;
-        g.beginPath(); br.forEach((q, i) => i ? g.lineTo(q[0] + jit(), q[1] + jit()) : g.moveTo(q[0] + jit(), q[1] + jit())); g.stroke();
-      }
-    }
-    g.globalAlpha = fade * 0.06; g.fillStyle = col; g.fillRect(0, 0, r.width, r.height);
-    g.globalAlpha = 1;
-    requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
 function closeLyrics(mode) {
   const c = document.getElementById('lyrics_panel_container');
   const panelEl = c && c.querySelector('.lyrics-panel');
@@ -2258,12 +2202,19 @@ function mountLyricsPanel() {
     const cv = d.querySelector('.pj-canvas');
     const panel = d.querySelector('.lyrics-panel');
     const col = rgbStr(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')));
-    if (panel) { panel.style.opacity = '1'; panel.style.clipPath = anim === '2' ? 'inset(50%)' : 'inset(0 0 100% 0)'; }
+    if (panel) {
+      panel.style.opacity = anim === '2' ? '0' : '1';
+      panel.style.clipPath = anim === '2' ? '' : 'inset(0 0 100% 0)';
+      if (anim === '2') panel.style.transition = 'opacity .25s ease';
+    }
     const lead = d.querySelector('.pj-lead');
     if (cv) lyrLaserStop = mountLaser(cv, col, anim === '2' ? 1400 : 870,
       () => { if (panel) panel.style.clipPath = ''; if (lead) lead.classList.add('pj-done'); },
-      se => {
-        if (panel) panel.style.clipPath = anim === '2' ? 'inset(' + ((1 - se) * 50).toFixed(2) + '%)' : 'inset(0 0 ' + ((1 - se) * 100).toFixed(2) + '% 0)';
+      (se, closed) => {
+        if (panel) {
+          if (anim === '2') { panel.style.opacity = closed ? '1' : '0'; panel.style.clipPath = ''; }
+          else panel.style.clipPath = 'inset(0 0 ' + ((1 - se) * 100).toFixed(2) + '% 0)';
+        }
         if (lead) lead.style.top = (se * 100).toFixed(2) + '%';
       }, anim);
   } else {

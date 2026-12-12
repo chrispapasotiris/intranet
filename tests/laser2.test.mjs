@@ -20,16 +20,17 @@ test('οκτάγωνο: 8 κορυφές, πολύγωνο όχι κύκλος',
 });
 test('κίνηση 2: 4 ακτίνες ανά καρέ, δαχτυλίδια συσσωρεύονται προς το κέντρο', () => {
   const g = ctx(), sg = ctx();
-  const surf = { canvas: {}, ctx: sg, drawn: 0, drawnRings: 0 };
+  const surf = { canvas: {}, ctx: sg, drawn: 0, drawnRings: 0, drawnEdges: 0 };
   const a = laserFrame2(g, 400, 600, 0.5, '#ff00ff', surf);
   const b = laserFrame2(g, 400, 600, 0.8, '#ff00ff', surf);
   const c = laserFrame2(g, 400, 600, 1.0, '#ff00ff', surf);
   assert.ok(a.se < b.se && b.se < c.se);
   assert.equal(c.done, true);
   const one = ctx();
-  laserFrame2(one, 400, 600, 0.8, '#ff00ff', { canvas: {}, ctx: ctx(), drawn: 0, drawnRings: 0 });
+  laserFrame2(one, 400, 600, 0.8, '#ff00ff', { canvas: {}, ctx: ctx(), drawn: 0, drawnRings: 0, drawnEdges: 0 });
   assert.equal(one.calls.strokes.filter(s => s.w === 8).length, 4);
-  assert.ok(surf.drawnRings > 0);
+  assert.ok(surf.drawnEdges > 0);
+  assert.equal(c.closed, true);
   assert.ok(g.calls.blits >= 1);
   assert.ok(g.calls.strokes.some(s => s.style === '#ffffff'));
 });
