@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1
+- Έλεγχος αποθετηρίου: ο συγχρονισμός στίχων διαβάζει τον πραγματικό χρόνο αναπαραγωγής (MUS_EL/positionMs)· tap/Enter σε γραμμή = seek.
+- Το πάνελ στίχων δεν ξαναχτίζεται σε κάθε render (key guard)· το safe cushion των handles δεν κόβεται πια από overflow.
+- Placeholder εξωφύλλου ανεξάρτητο από άλλα svg· επιτυχημένη εναλλακτική πηγή αποθηκεύεται πίσω στο store.
+- Πληκτρολόγιο: role/tabindex/Enter/Space σε γραμμές και grip· prefers-reduced-motion παρακάμπτει λέιζερ και ηλεκτρική εκκένωση.
+- Υγιεινή: rust build artifacts εκτός git, νεκρές οικογένειες CSS/app έξω, Literata OFL bundled + attribution.
+- Release pipeline idempotent (create || upload --clobber + notes edit)· signed APK + SBOM + ML-DSA σε κάθε tag.
+
 ## 1.3.0
 - Πάνελ στίχων ως όργανο: karaoke γέμισμα ενεργής γραμμής με τον πραγματικό χρόνο αναπαραγωγής,
   αυτόματο κεντράρισμα με σεβασμό στο manual scroll, tap σε γραμμή = seek.

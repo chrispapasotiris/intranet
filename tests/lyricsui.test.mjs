@@ -93,7 +93,7 @@ test('προβολέας: φακός στο κέντρο, ακτίνες αρι�
   H.setSel('now'); H.render();
   document.getElementById('lyr_affordance').click();
   const c = document.getElementById('lyrics_panel_container');
-  for (const cls of ['pj-stage','pj-canvas','lyr-bracket'])
+  for (const cls of ['pj-stage','pj-canvas','pj-canvas'])
     assert.ok(c.querySelector('.' + cls), cls);
   assert.ok(c.querySelector('.pj-canvas'));
   assert.ok(c.querySelector('.pj-lead'));

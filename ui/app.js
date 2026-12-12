@@ -2139,7 +2139,7 @@ function closeLyrics(mode) {
   const panelEl = c && c.querySelector('.lyrics-panel');
   const finish = () => { lyricsOn = false; lyricsMin = false; lyricsAutoMin = false; mountLyricsPanel(); mountLyricsAffordance(); mountLyricsChip(); };
   if (!panelEl) { finish(); return; }
-  if (mode === 'electric') {
+  if (mode === 'electric' && prefersReduced() === false) {
     const r = panelEl.getBoundingClientRect();
     const col = rgbStr(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')));
     panelEl.style.transition = 'transform .18s ease-in, opacity .18s ease-in';
@@ -2150,6 +2150,13 @@ function closeLyrics(mode) {
 }
 const rAF = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn => setTimeout(fn, 16));
 const cAF = typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : (id => clearTimeout(id));
+function prefersReduced() {
+  try {
+    return !!(window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch {}
+  return false;
+}
 function lyricsNow() {
   try {
     if (MUS_EL && typeof MUS_EL.currentTime === 'number') return MUS_EL.currentTime;
@@ -2263,7 +2270,7 @@ function mountLyricsPanel() {
   const live = cur ? (store.live('items').find(x => x.id === cur.id) || cur) : null;
   const raw = live ? (lyrCache.get(live.id) || live.lyrics || '') : '';
   const animPref = prefs.lyricsAnim === '3' ? '3' : prefs.lyricsAnim === '2' ? '2' : (prefs.lyricsAnim === '1' || prefs.lyricsAnim === 'projector') ? '1' : 'default';
-  const anim = lyrRestoreSlide ? 'default' : animPref;
+  const anim = (lyrRestoreSlide || prefersReduced()) ? 'default' : animPref;
   const key = lyricsOn && raw.trim() ? live.id + '|' + animPref + '|' + raw.length : '';
   const old = document.getElementById('lyrics_panel_container');
   if (lyricsMin) {
@@ -2314,6 +2321,11 @@ function mountLyricsPanel() {
       const l = e.target.closest('.lyrics-line[data-time]');
       if (l) seek(parseFloat(l.dataset.time));
     });
+    panelEl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const l = e.target.closest('.lyrics-line[data-time]');
+      if (l) { e.preventDefault(); seek(parseFloat(l.dataset.time)); }
+    });
     const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const tick = () => {
       if (!alive) return;
@@ -2341,6 +2353,14 @@ function mountLyricsPanel() {
   if (gripEl) {
     gripEl.style.cssText = 'width:84px;height:16px;margin:4px auto 0;display:flex;align-items:center;justify-content:center;background:rgba(' + tc.join(',') + ',0.22);border:1px solid rgba(' + tc.join(',') + ',0.55);border-radius:8px;box-shadow:0 0 10px rgba(' + tc.join(',') + ',0.4);position:relative;z-index:2;cursor:pointer';
     gripEl.innerHTML = '<svg viewBox="0 0 16 8" width="18" height="9" aria-hidden="true"><polyline points="1,2 8,6.5 15,2" fill="none" stroke="rgb(' + tc.join(',') + ')" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+  if (gripEl) {
+    gripEl.setAttribute('role', 'button');
+    gripEl.setAttribute('tabindex', '0');
+    gripEl.setAttribute('aria-label', 'Ελαχιστοποίηση στίχων');
+    gripEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); minimizeLyrics(); }
+    });
   }
   const headEl = d.querySelector('.lyrics-header');
   if (headEl) { headEl.style.paddingTop = '2px'; headEl.style.marginTop = '0'; }

@@ -16,7 +16,7 @@ export function escapeHtml(s) {
 export const CHAMFER = 'polygon(18px 0,calc(100% - 18px) 0,100% 18px,100% calc(100% - 18px),calc(100% - 18px) 100%,18px 100%,0 calc(100% - 18px),0 18px)';
 export function lyricsViewHTML(data) {
   if (!data || !data.lyrics || !data.lyrics.length) return '';
-  const lines = data.lyrics.map((l, i) => '<div class="lyrics-line"' + (l.time !== null ? ' data-time="' + l.time.toFixed(2) + '"' : '') + ' data-idx="' + i + '"><span class="lyr-txt">' + escapeHtml(l.text) + '</span></div>').join('');
+  const lines = data.lyrics.map((l, i) => '<div class="lyrics-line"' + (l.time !== null ? ' data-time="' + l.time.toFixed(2) + '"' : '') + ' data-idx="' + i + '"' + (l.time !== null ? ' role="button" tabindex="0"' : '') + '><span class="lyr-txt">' + escapeHtml(l.text) + '</span></div>').join('');
   return '<div class="lyrics-panel"><div class="lyr-hull">' +
     '<div class="lyr-top"><div class="lyr-grip"><svg viewBox="0 0 16 8" width="18" height="9" aria-hidden="true"><polyline points="1,2 8,6.5 15,2"/></svg></div>' +
     '<div class="lyrics-header"><span class="lyrics-title">ΣΤΙΧΟΙ</span></div></div>' +

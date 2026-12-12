@@ -74,6 +74,18 @@ jobs:
           || gh release upload "$GITHUB_REF_NAME" \
             android/app/build/outputs/apk/release/app-release.apk SHA256SUMS SHA256SUMS.mldsa SBOM.spdx.json \
             --clobber
+          gh release edit "$GITHUB_REF_NAME" --title "Intranet $GITHUB_REF_NAME" --notes-file /tmp/notes.md \
+          || gh release upload "$GITHUB_REF_NAME" \
+            android/app/build/outputs/apk/release/app-release.apk SHA256SUMS SHA256SUMS.mldsa SBOM.spdx.json \
+            --clobber
+          gh release edit "$GITHUB_REF_NAME" --title "Intranet $GITHUB_REF_NAME" --notes-file /tmp/notes.md \
+          || gh release upload "$GITHUB_REF_NAME" \
+            android/app/build/outputs/apk/release/app-release.apk SHA256SUMS SHA256SUMS.mldsa SBOM.spdx.json \
+            --clobber
+          gh release edit "$GITHUB_REF_NAME" --title "Intranet $GITHUB_REF_NAME" --notes-file /tmp/notes.md \
+          || gh release upload "$GITHUB_REF_NAME" \
+            android/app/build/outputs/apk/release/app-release.apk SHA256SUMS SHA256SUMS.mldsa SBOM.spdx.json \
+            --clobber
           gh release edit "$GITHUB_REF_NAME" --title "Intranet $GITHUB_REF_NAME" --notes-file /tmp/notes.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
