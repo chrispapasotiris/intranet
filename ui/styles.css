@@ -816,3 +816,7 @@ html[data-world="visual"] #mfav { display: none; }
 .lyrics-panel.lyr-reveal{animation:none}
 .lyr-anim-projector .lyrics-panel,.lyr-anim-0 .lyrics-panel,.lyr-anim-1 .lyrics-panel{animation:none;opacity:1}
 .fx-canvas{pointer-events:none}
+
+.lyr-anim-default .lyrics-panel{animation:none;opacity:1}
+
+.lyr-anim-2 .lyrics-panel{animation:none;opacity:1}

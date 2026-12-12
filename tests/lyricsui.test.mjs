@@ -131,7 +131,7 @@ test('συρτάρι: σύρσιμο προς τα κάτω κλείνει το 
 
 test('τρεις τρόποι κλεισίματος: συρτάρι, ηλεκτρικό από το κουμπί, implosion από τριπλό tap', async () => {
   H.resetLyrics();
-  H.setLyricsAnim('0');
+  H.setLyricsAnim('default');
   const it = H.store.live('items')[0];
   await H.store.upsert('items', { ...it, lyrics: '[00:01.00]α' });
   H.setSel('now'); H.render();
@@ -149,6 +149,19 @@ test('τρεις τρόποι κλεισίματος: συρτάρι, ηλεκτ
   assert.equal(document.getElementById('lyrics_panel_container'), null);
   open();
   const opts = Array.from(document.getElementById('lyr_anim').options).map(o => o.value);
-  assert.deepEqual(opts, ['0', '1']);
+  assert.deepEqual(opts, ['default', '1', '2']);
   assert.equal(document.querySelector('.lyr-status'), null);
+});
+
+test('κίνηση 2: τέσσερις ακτίνες και οκτάγωνα που συγκλίνουν στο κέντρο', async () => {
+  H.resetLyrics();
+  H.setLyricsAnim('2');
+  const it = H.store.live('items')[0];
+  await H.store.upsert('items', { ...it, lyrics: '[00:01.00]α' });
+  H.setSel('now'); H.render();
+  document.getElementById('lyr_affordance').click();
+  const c = document.getElementById('lyrics_panel_container');
+  assert.ok(c.querySelector('.pj-canvas'));
+  assert.ok(c.className.includes('lyr-anim-2'));
+  H.resetLyrics();
 });

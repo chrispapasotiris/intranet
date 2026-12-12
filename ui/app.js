@@ -2120,60 +2120,82 @@ function openLyricsEditor(id) {
     d.remove(); render();
   };
 }
-function electricClose(panelEl, done) {
-  const r = panelEl.getBoundingClientRect();
+function electricField(r, col, dur) {
   const cv = document.createElement('canvas');
   cv.className = 'fx-canvas';
   cv.style.cssText = 'position:fixed;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;z-index:130;pointer-events:none';
   document.body.appendChild(cv);
   const g = cv.getContext ? cv.getContext('2d') : null;
-  const col = rgbStr(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')));
-  const bolts = [];
-  for (let i = 0; i < 7; i++) {
-    const pts = []; let x = Math.random() * r.width, y = 0;
+  if (!g) { cv.remove(); return; }
+  const paths = [];
+  for (let i = 0; i < 3; i++) {
+    const pts = [];
+    const x = Math.random() < 0.5 ? 0 : r.width, y = Math.random() * r.height;
+    const tx = x === 0 ? r.width : 0, ty = Math.random() * r.height;
+    const n = 9;
     pts.push([x, y]);
-    while (y < r.height) { y += 12 + Math.random() * 26; x += (Math.random() - 0.5) * 60; pts.push([Math.max(0, Math.min(r.width, x)), y]); }
-    bolts.push(pts);
+    for (let k = 1; k <= n; k++) {
+      const f = k / n;
+      pts.push([x + (tx - x) * f + (Math.random() - 0.5) * 34, y + (ty - y) * f + (Math.random() - 0.5) * 40]);
+    }
+    const branches = [];
+    for (let b = 0; b < 2; b++) {
+      const at = 2 + Math.floor(Math.random() * (n - 3));
+      const bp = [[pts[at][0], pts[at][1]]];
+      let bx = pts[at][0], by = pts[at][1];
+      for (let k = 0; k < 3; k++) { bx += (Math.random() - 0.5) * 60; by += (Math.random() - 0.5) * 60; bp.push([bx, by]); }
+      branches.push(bp);
+    }
+    paths.push({ pts, branches, phase: Math.random() * 6.28 });
   }
   const t0 = performance.now();
   const step = now => {
-    const t = (now - t0) / 450;
-    if (!g || t >= 1) { cv.remove(); done(); return; }
+    const t = (now - t0) / dur;
+    if (t >= 1) { cv.remove(); return; }
     g.clearRect(0, 0, r.width, r.height);
-    g.globalAlpha = 1 - t;
+    const fade = t < 0.7 ? 1 : (1 - t) / 0.3;
+    const grow = Math.min(1, t / 0.25);
+    const jit = () => (Math.random() - 0.5) * 3;
     g.lineCap = 'round';
-    for (const b of bolts) {
-      g.strokeStyle = col; g.lineWidth = 5; g.shadowColor = col; g.shadowBlur = 16;
-      g.beginPath(); b.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
-      g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.shadowBlur = 0;
-      g.beginPath(); b.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+    for (const p of paths) {
+      const flick = 0.55 + 0.45 * Math.abs(Math.sin(now / 90 + p.phase));
+      const n = Math.max(2, Math.floor(p.pts.length * grow));
+      g.strokeStyle = col; g.globalAlpha = fade * flick * 0.5; g.lineWidth = 4; g.shadowColor = col; g.shadowBlur = 14;
+      g.beginPath();
+      for (let i = 0; i < n; i++) { const q = p.pts[i]; i ? g.lineTo(q[0] + jit(), q[1] + jit()) : g.moveTo(q[0] + jit(), q[1] + jit()); }
+      g.stroke();
+      g.strokeStyle = '#fff'; g.globalAlpha = fade * flick * 0.85; g.lineWidth = 1.2; g.shadowBlur = 0;
+      g.stroke();
+      for (const br of p.branches) {
+        g.strokeStyle = col; g.globalAlpha = fade * flick * 0.35; g.lineWidth = 2; g.shadowColor = col; g.shadowBlur = 8;
+        g.beginPath(); br.forEach((q, i) => i ? g.lineTo(q[0] + jit(), q[1] + jit()) : g.moveTo(q[0] + jit(), q[1] + jit())); g.stroke();
+      }
     }
-    g.fillStyle = 'rgba(255,255,255,' + (0.25 * (1 - t)).toFixed(3) + ')';
-    g.fillRect(0, 0, r.width, r.height);
+    g.globalAlpha = fade * 0.06; g.fillStyle = col; g.fillRect(0, 0, r.width, r.height);
+    g.globalAlpha = 1;
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
-}
-function implodeClose(panelEl, done) {
-  panelEl.style.transition = 'transform .32s cubic-bezier(.55,-0.3,.85,.4), opacity .32s ease';
-  panelEl.style.transform = 'scale(.55) translateY(40px)';
-  panelEl.style.opacity = '0';
-  setTimeout(done, 330);
 }
 function closeLyrics(mode) {
   const c = document.getElementById('lyrics_panel_container');
   const panelEl = c && c.querySelector('.lyrics-panel');
   const finish = () => { lyricsOn = false; mountLyricsPanel(); mountLyricsAffordance(); };
   if (!panelEl) { finish(); return; }
-  if (mode === 'electric') electricClose(panelEl, finish);
-  else if (mode === 'implode') implodeClose(panelEl, finish);
-  else finish();
+  if (mode === 'electric') {
+    const r = panelEl.getBoundingClientRect();
+    const col = rgbStr(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')));
+    panelEl.style.transition = 'transform .18s ease-in, opacity .18s ease-in';
+    panelEl.style.transform = 'scale(.7)';
+    panelEl.style.opacity = '0';
+    setTimeout(() => { finish(); electricField(r, col, 1800); }, 180);
+  } else finish();
 }
 function mountLyricsPanel() {
   const cur = Q[PS.index];
   const live = cur ? (store.live('items').find(x => x.id === cur.id) || cur) : null;
   const raw = live ? (lyrCache.get(live.id) || live.lyrics || '') : '';
-  const anim = (prefs.lyricsAnim === '1' || prefs.lyricsAnim === 'projector') ? '1' : '0';
+  const anim = prefs.lyricsAnim === '2' ? '2' : (prefs.lyricsAnim === '1' || prefs.lyricsAnim === 'projector') ? '1' : 'default';
   const key = lyricsOn && raw.trim() ? live.id + '|' + anim + '|' + raw.length : '';
   const old = document.getElementById('lyrics_panel_container');
   if (!key) { if (old) old.remove(); lyrPanelKey = ''; return; }
@@ -2187,7 +2209,7 @@ function mountLyricsPanel() {
   d.id = 'lyrics_panel_container';
   d.className = 'lyr-anim-' + anim;
   d.innerHTML = html;
-  if (anim === '1') d.insertAdjacentHTML('beforeend', '<div class="pj-stage"><canvas class="pj-canvas"></canvas><div class="pj-lead"></div></div>');
+  if (anim === '1' || anim === '2') d.insertAdjacentHTML('beforeend', '<div class="pj-stage"><canvas class="pj-canvas"></canvas>' + (anim === '1' ? '<div class="pj-lead"></div>' : '') + '</div>');
   else if (anim === 'radar') d.insertAdjacentHTML('beforeend', '<div class="lyr-beam"></div>');
   else if (anim === 'corners') d.insertAdjacentHTML('beforeend', '<span class="lyr-corner tl"></span><span class="lyr-corner tr"></span><span class="lyr-corner bl"></span><span class="lyr-corner br"></span>');
   d.insertAdjacentHTML('beforeend', '<span class="lyr-bracket tl"></span><span class="lyr-bracket tr"></span><span class="lyr-bracket bl"></span><span class="lyr-bracket br"></span>');
@@ -2223,27 +2245,27 @@ function mountLyricsPanel() {
       const now = Date.now();
       if (now - tTap > 700) taps = 0;
       tTap = now; taps++;
-      if (taps >= 3) { taps = 0; closeLyrics('implode'); }
+      if (taps >= 3) { taps = 0; closeLyrics('electric'); }
     });
   }
   const head = d.querySelector('.lyrics-header');
   if (head) {
-    head.insertAdjacentHTML('beforeend', '<select id="lyr_anim" aria-label="Κίνηση"><option value="0"' + (anim === '0' ? ' selected' : '') + '>0</option><option value="1"' + (anim === '1' ? ' selected' : '') + '>1</option></select>');
+    head.insertAdjacentHTML('beforeend', '<select id="lyr_anim" aria-label="Κίνηση"><option value="default"' + (anim === 'default' ? ' selected' : '') + '>default</option><option value="1"' + (anim === '1' ? ' selected' : '') + '>1</option><option value="2"' + (anim === '2' ? ' selected' : '') + '>2</option></select>');
     const sel = document.getElementById('lyr_anim');
     if (sel) sel.onchange = () => { prefs = savePrefs({ lyricsAnim: sel.value }); lyrPanelKey = ''; mountLyricsPanel(); };
   }
-  if (anim === '1' && typeof CanvasRenderingContext2D !== 'undefined') {
+  if ((anim === '1' || anim === '2') && typeof CanvasRenderingContext2D !== 'undefined') {
     const cv = d.querySelector('.pj-canvas');
     const panel = d.querySelector('.lyrics-panel');
     const col = rgbStr(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')));
-    if (panel) { panel.style.opacity = '1'; panel.style.clipPath = 'inset(0 0 100% 0)'; }
+    if (panel) { panel.style.opacity = '1'; panel.style.clipPath = anim === '2' ? 'inset(50%)' : 'inset(0 0 100% 0)'; }
     const lead = d.querySelector('.pj-lead');
-    if (cv) lyrLaserStop = mountLaser(cv, col, 2500,
+    if (cv) lyrLaserStop = mountLaser(cv, col, anim === '2' ? 1400 : 870,
       () => { if (panel) panel.style.clipPath = ''; if (lead) lead.classList.add('pj-done'); },
       se => {
-        if (panel) panel.style.clipPath = 'inset(0 0 ' + ((1 - se) * 100).toFixed(2) + '% 0)';
+        if (panel) panel.style.clipPath = anim === '2' ? 'inset(' + ((1 - se) * 50).toFixed(2) + '%)' : 'inset(0 0 ' + ((1 - se) * 100).toFixed(2) + '% 0)';
         if (lead) lead.style.top = (se * 100).toFixed(2) + '%';
-      });
+      }, anim);
   } else {
     const panel = d.querySelector('.lyrics-panel');
     if (panel) { panel.style.opacity = '1'; panel.style.clipPath = ''; }
@@ -2268,9 +2290,16 @@ function mountLyricsAffordance() {
   b.setAttribute('aria-label', has ? 'Στίχοι ενεργοί ή ανενεργοί' : 'Εισαγωγή στίχων');
   if (has) b.textContent = lyricsOn ? 'Στίχοι ON' : 'Στίχοι OFF';
   else b.innerHTML = ICON_IMPORT;
+  const tc = hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary'));
+  if (has) {
+    b.style.border = '1px solid ' + rgbStr(tc);
+    b.style.background = lyricsOn ? rgbaStr(tc, 0.22) : 'rgba(25,29,33,.75)';
+    b.style.color = lyricsOn ? '#ffffff' : rgbStr(tc);
+    b.style.boxShadow = lyricsOn ? '0 0 10px ' + rgbaStr(tc, 0.6) : 'none';
+  } else { b.style.border = '0'; b.style.background = 'none'; b.style.boxShadow = 'none'; }
   b.onclick = e => {
     e.stopPropagation();
-    if (has) { if (lyricsOn) closeLyrics('electric'); else { lyricsOn = true; mountLyricsPanel(); mountLyricsAffordance(); } }
+    if (has) { if (lyricsOn) closeLyrics(); else { lyricsOn = true; mountLyricsPanel(); mountLyricsAffordance(); } }
     else openLyricsEditor(it.id);
   };
   host.appendChild(b);
