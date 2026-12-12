@@ -271,10 +271,15 @@ function restoreUi() {
   if (u.mSel) mSel = u.mSel;
 }
 function exitSelectionMode() {
-  document.querySelectorAll('.selbar, #selbar, .selectionbar, #selectionbar, [data-selbar]').forEach(n => n.remove());
+  const allBtn = Array.from(document.querySelectorAll('button')).find(b => (b.textContent || '').trim() === 'Όλα');
+  if (!allBtn) return;
+  const bar = allBtn.closest('div');
+  const exitBtn = bar && Array.from(bar.querySelectorAll('button')).find(b => /Ακύρωση|Τέλος|Έξοδος|✕|×/.test((b.textContent || '').trim()) || /cancel|exit|close/i.test((b.id || '') + ' ' + (b.className || '')));
+  const toggle = Array.from(document.querySelectorAll('button')).find(b => /Επιλογή|select/i.test((b.textContent || '').trim() + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.id || '')));
+  const target = exitBtn || toggle;
+  if (target) { target.click(); return; }
+  if (bar) bar.remove();
   document.querySelectorAll('.selbox input, input.selbox').forEach(c => { c.checked = false; });
-  document.body.classList.remove('selecting');
-  try { render(); } catch {}
 }
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
@@ -2745,12 +2750,12 @@ document.addEventListener('click', e => {
   if (!t) return;
   const txt = (t.textContent || '').trim();
   const meta = (t.id || '') + ' ' + (t.className || '') + ' ' + (t.getAttribute('aria-label') || '');
-  if (txt === '‹' || txt === '<' || txt === '←' || /back|πισω|πίσω/i.test(meta)) exitSelectionMode();
+  if (txt === '‹' || txt === '<' || txt === '←' || /(^|[\s_-])(back|πισω|πίσω)([\s_-]|$)/i.test(meta)) exitSelectionMode();
 }, true);
 window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); },
   setViewer: v => { viewer = v; render(); },
   navigateBack, uiState: () => ({ world, mSel, viewer, drawerOpen, selMode: sel.mode }),
-  selEnter, selApply, selState: () => sel, exitSelectionMode, selectionState: () => ({ on: false, count: 0 }), openLyricsEditor, closeLyrics, minimizeLyrics, restoreLyrics, lyricsViewChange: lyricsOnViewChange, lyricsState: () => ({ on: lyricsOn, min: lyricsMin }), setLyricsAnim: v => { prefs = savePrefs({ lyricsAnim: v }); lyrPanelKey = ''; mountLyricsPanel(); }, lyricsOn: () => lyricsOn, resetLyrics: () => { lyricsOn = false; lyrPanelKey = ''; mountLyricsPanel(); mountLyricsAffordance(); },
+  selEnter, selApply, selState: () => sel, exitSelectionMode, selectionState: () => { const a = Array.from(document.querySelectorAll('button')).find(b => (b.textContent || '').trim() === 'Όλα'); return { on: !!a, count: document.querySelectorAll('.selbox input:checked, input.selbox:checked').length }; }, selectModeOn: () => { const t = Array.from(document.querySelectorAll('button')).find(b => /Επιλογή|select/i.test((b.textContent || '').trim() + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.id || ''))); if (t) t.click(); }, openLyricsEditor, closeLyrics, minimizeLyrics, restoreLyrics, lyricsViewChange: lyricsOnViewChange, lyricsState: () => ({ on: lyricsOn, min: lyricsMin }), setLyricsAnim: v => { prefs = savePrefs({ lyricsAnim: v }); lyrPanelKey = ''; mountLyricsPanel(); }, lyricsOn: () => lyricsOn, resetLyrics: () => { lyricsOn = false; lyrPanelKey = ''; mountLyricsPanel(); mountLyricsAffordance(); },
   dismissMini, undoMini, moveQueue, restoreQueue, saveQueue, deleteTrack, showUndoPill, miniHidden: () => !!miniHidden, queueIds: () => Q.map(x => x.id), psIndex: () => PS.index,
   exportNow: async pass => { const j = await sealBackup(store.exportData()); return pass ? encryptBackup(j, pass) : j; },
   importNow: async (text, pass) => {
