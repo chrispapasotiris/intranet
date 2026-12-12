@@ -31,5 +31,5 @@ test('κίνηση 2: 4 ακτίνες ανά καρέ, δαχτυλίδια σ�
   assert.equal(one.calls.strokes.filter(s => s.w === 8).length, 4);
   assert.ok(surf.drawnRings > 0);
   assert.ok(g.calls.blits >= 1);
-  assert.ok(c.calls.strokes.some(s => s.style === '#ffffff'));
+  assert.ok(g.calls.strokes.some(s => s.style === '#ffffff'));
 });
