@@ -1,7 +1,7 @@
 // Υπολειπόμενη εκκένωση τύπου ephemera: διακριτά διακλαδιζόμενα νήματα σε όλη την επιφάνεια,
 // με staggered κύκλο ζωής, crawl και τρεμόπαισμα — όχι ένας κεραυνός, όχι κομφετί.
 export function electricField(r, col, dur, env) {
-  const E = env || { document, performance, requestAnimationFrame };
+  const E = env || { document, performance, requestAnimationFrame: fn => window.requestAnimationFrame(fn) };
   const cv = E.document.createElement('canvas');
   cv.className = 'fx-canvas';
   cv.style.cssText = 'position:fixed;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;z-index:130;pointer-events:none';
@@ -31,6 +31,7 @@ export function electricField(r, col, dur, env) {
     }
     fils.push({ pts, branches, born: Math.random() * 0.55, life: 0.35 + Math.random() * 0.3, phase: Math.random() * 6.28 });
   }
+  console.info('FX electric filaments', fils.length);
   const t0 = E.performance.now();
   const step = now => {
     const t = (now - t0) / dur;

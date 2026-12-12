@@ -16,7 +16,7 @@ const stub = () => {
     performance: { now: () => now },
     requestAnimationFrame: fn => queue.push(fn),
   };
-  return { calls, env, pump: (ms, steps) => { for (let i = 0; i < steps; i++) { now += ms; const q = queue.splice(0); q.forEach(f => f(now)); } } };
+  return { calls, env, cv, pump: (ms, steps) => { for (let i = 0; i < steps; i++) { now += ms; const q = queue.splice(0); q.forEach(f => f(now)); } } };
 };
 test('ephemera: νήματα απλωμένα σε όλη την επιφάνεια, λευκός πυρήνας + έγχρωμη λάμψη, σβήνουν μόνα τους', () => {
   const s = stub();
@@ -30,5 +30,6 @@ test('ephemera: νήματα απλωμένα σε όλη την επιφάνε�
   assert.ok(s.calls.strokes.some(x => x.style === '#44ccff' && x.w === 3));
   assert.ok(s.calls.strokes.length > 40);
   assert.equal(s.calls.removes, 1);
-  assert.equal(s.env.document.createElement().width, 0);
+  assert.equal(s.cv.width, 400);
+  assert.equal(s.cv.height, 600);
 });
