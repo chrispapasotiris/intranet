@@ -2205,18 +2205,18 @@ function mountLyricsPanel() {
     if (panel) {
       panel.style.opacity = anim === '2' ? '0' : '1';
       panel.style.clipPath = anim === '2' ? '' : 'inset(0 0 100% 0)';
-      if (anim === '2') panel.style.transition = 'opacity .25s ease';
+      if (anim === '2') panel.style.transition = 'opacity .2s ease';
     }
     const lead = d.querySelector('.pj-lead');
     if (cv) lyrLaserStop = mountLaser(cv, col, anim === '2' ? 4000 : 870,
-      () => { if (panel) panel.style.clipPath = ''; if (lead) lead.classList.add('pj-done'); },
+      () => { if (panel) { panel.style.clipPath = ''; panel.style.opacity = '1'; } if (lead) lead.classList.add('pj-done'); },
       (se, closed) => {
         if (panel) {
-          if (anim === '2') { panel.style.opacity = closed ? '1' : '0'; panel.style.clipPath = ''; }
+          if (anim === '2') { panel.style.clipPath = ''; if (closed) panel.style.opacity = '1'; }
           else panel.style.clipPath = 'inset(0 0 ' + ((1 - se) * 100).toFixed(2) + '% 0)';
         }
         if (lead) lead.style.top = (se * 100).toFixed(2) + '%';
-      }, anim);
+      }, anim, rgbStr(mixRgb(tc, [8, 3, 13], 0.82)));
   } else {
     const panel = d.querySelector('.lyrics-panel');
     if (panel) { panel.style.opacity = '1'; panel.style.clipPath = ''; }

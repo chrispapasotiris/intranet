@@ -1,3 +1,4 @@
+import { hexRgb, rgbaStr } from './color.js';
 // Πλάσμα-λέιζερ: δύο ακτίνες αναδύονται από το βάθος, στραμμένες στις πάνω γωνίες και
 // περιστρεφόμενες προς τις κάτω· κάθε οριζόντιο pixel row του πλαισίου ανάβει ζωντανά
 // ανάμεσά τους, συσσωρευμένο σε επιφάνεια-καμβά ώστε να μην ξανασχεδιάζεται.
@@ -52,7 +53,7 @@ export function laserFrame(g, w, h, t, color, surf) {
   g.beginPath(); g.arc(ex, ey, r * 3, 0, Math.PI * 2); g.fill();
   return { y, s, se, done: t >= 1 };
 }
-export function mountLaser(canvas, color, dur, onDone, onProgress, mode = '1') {
+export function mountLaser(canvas, color, dur, onDone, onProgress, mode = '1', surface = null) {
   if (typeof CanvasRenderingContext2D === 'undefined') return () => {};
   let g = null;
   try { g = canvas.getContext('2d'); } catch { g = null; }
@@ -71,55 +72,58 @@ export function mountLaser(canvas, color, dur, onDone, onProgress, mode = '1') {
   let raf = 0;
   const step = now => {
     const t = Math.min(1, (now - t0) / dur);
-    const st = mode === '2' ? laserFrame2(g, W, H, t, color, surf) : laserFrame(g, W, H, t, color, surf);
-    if (onProgress) onProgress(st.se, st.closed);
+    const st = mode === '2' ? laserFrame2(g, W, H, t, color, surf, surface) : laserFrame(g, W, H, t, color, surf);
+    if (onProgress) onProgress(st.se, st.closed, st.holePoly);
     if (t < 1) raf = requestAnimationFrame(step);
     else { canvas.classList.add('pj-done'); if (onDone) onDone(); }
   };
   raf = requestAnimationFrame(step);
   return () => cancelAnimationFrame(raf);
 }
-export function laserFrame2(g, w, h, t, color, surf) {
+export function laserFrame2(g, w, h, t, color, surf, surface) {
   const depth = Math.min(1, t / 0.18);
-  const s = proj(900, -1200 * (1 - depth));
+  const es = proj(700, -1600 * (1 - depth));
   const p = Math.max(0, Math.min(1, (t - 0.18) / 0.72));
   const pe = p * p * (3 - 2 * p);
   const cx = w / 2, cy = h / 2;
-  const TILT = 0.32, F = 900;
-  const P3 = pt => {
+  const TILT = 0.55, F = 700, D = 2200;
+  const P3 = (pt, z) => {
     const y = pt[1] - cy;
-    const z = y * Math.sin(TILT);
-    const sc = F / (F - z) * s;
+    const zz = y * Math.sin(TILT) + (z || 0);
+    const sc = F / (F - zz);
     return [cx + (pt[0] - cx) * sc, cy + y * Math.cos(TILT) * sc];
   };
-  const A = [[0, 0], [w, 0], [w, h / 2], [w, h], [0, h], [0, h / 2]];
-  const PHI = 1.9;
-  const hole = u => {
-    const k = 1 - u, a = u * PHI, c = Math.cos(a), q = Math.sin(a);
-    return A.map(pt => {
-      const x = (pt[0] - cx) * k, y = (pt[1] - cy) * k;
-      return P3([cx + x * c - y * q, cy + x * q + y * c]);
-    });
-  };
-  const piv = A.map(pt => P3([cx + (pt[0] - cx) * 1.3, cy + (pt[1] - cy) * 1.3]));
+  const ch = Math.min(w, h) * 0.22;
+  const OCT0 = [[ch, 0], [w - ch, 0], [w, ch], [w, h - ch], [w - ch, h], [ch, h], [0, h - ch], [0, ch]];
+  const phi = pe * 1.6, k = 1 - pe;
+  const holeLocal = OCT0.map(pt => {
+    const x = (pt[0] - cx) * k, y = (pt[1] - cy) * k;
+    const co = Math.cos(phi), q = Math.sin(phi);
+    return [cx + x * co - y * q, cy + x * q + y * co];
+  });
+  const inner = holeLocal.map(pt => P3(pt, 0));
+  const tips = [0, 2, 4, 6].map(i => inner[i]);
+  const origin = P3([cx, cy], -D * (2 - es));
+  const rgb = hexRgb(color);
   const u0 = surf ? (surf.u2 || 0) : 0;
-  const inner = hole(pe);
-  const outer = u0 === 0 ? [[0, 0], [w, 0], [w, h], [0, h]] : hole(u0);
   if (surf && (pe > u0 || !surf.started)) {
     surf.started = true;
     const sg = surf.ctx;
+    const outer = u0 === 0 ? [[0, 0], [w, 0], [w, h], [0, h]] : (surf.prevInner || inner);
     sg.save();
     sg.beginPath();
     outer.forEach((pt, i) => i ? sg.lineTo(pt[0], pt[1]) : sg.moveTo(pt[0], pt[1]));
     sg.closePath();
     inner.forEach((pt, i) => i ? sg.lineTo(pt[0], pt[1]) : sg.moveTo(pt[0], pt[1]));
     sg.closePath();
-    sg.fillStyle = color; sg.globalAlpha = 0.30; sg.fill('evenodd');
+    sg.fillStyle = surface || color; sg.globalAlpha = 1; sg.fill('evenodd');
     sg.clip('evenodd');
     sg.globalAlpha = 0.08; sg.strokeStyle = color; sg.lineWidth = 1;
     for (let y = 0; y < h; y += 3) { sg.beginPath(); sg.moveTo(0, y + 0.5); sg.lineTo(w, y + 0.5); sg.stroke(); }
+    sg.globalAlpha = 0.05;
+    for (let i = 0; i <= 8; i++) { sg.beginPath(); sg.moveTo(origin[0], origin[1]); sg.lineTo(w * i / 8, 0); sg.stroke(); }
     sg.restore(); sg.globalAlpha = 1;
-    surf.u2 = pe; surf.drawnEdges = pe >= 1 ? 6 : 0;
+    surf.u2 = pe; surf.prevInner = inner; surf.drawnEdges = pe >= 1 ? 8 : 0;
   }
   g.clearRect(0, 0, w, h);
   if (surf) g.drawImage(surf.canvas, 0, 0, w, h);
@@ -128,26 +132,28 @@ export function laserFrame2(g, w, h, t, color, surf) {
   g.beginPath(); inner.forEach((pt, i) => i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])); g.closePath(); g.stroke();
   g.strokeStyle = '#ffffff'; g.lineWidth = 1.3; g.shadowBlur = 0; g.globalAlpha = 0.95;
   g.beginPath(); inner.forEach((pt, i) => i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])); g.closePath(); g.stroke();
-  g.save();
-  g.beginPath(); g.rect(0, 0, w, h); g.clip();
-  for (let i = 0; i < 6; i++) {
-    const a = inner[i], b = inner[(i + 1) % 6];
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    g.strokeStyle = color; g.globalAlpha = 0.35; g.lineWidth = 8; g.shadowColor = color; g.shadowBlur = 18;
-    g.beginPath(); g.moveTo(a[0] - dx * 3, a[1] - dy * 3); g.lineTo(b[0] + dx * 3, b[1] + dy * 3); g.stroke();
-    g.globalAlpha = 0.92; g.lineWidth = 3; g.shadowBlur = 8;
-    g.beginPath(); g.moveTo(a[0] - dx * 3, a[1] - dy * 3); g.lineTo(b[0] + dx * 3, b[1] + dy * 3); g.stroke();
-    g.strokeStyle = '#ffffff'; g.globalAlpha = 1; g.lineWidth = 1.2; g.shadowBlur = 0;
-    g.beginPath(); g.moveTo(a[0] - dx * 3, a[1] - dy * 3); g.lineTo(b[0] + dx * 3, b[1] + dy * 3); g.stroke();
-    g.strokeStyle = color; g.globalAlpha = 0.8; g.lineWidth = 2.5; g.shadowColor = color; g.shadowBlur = 10;
-    g.beginPath(); g.moveTo(piv[i][0], piv[i][1]); g.lineTo(a[0], a[1]); g.stroke();
-    g.shadowBlur = 0; g.globalAlpha = 1;
+  for (let i = 0; i < 4; i++) {
+    const a = tips[i];
+    const grad = g.createLinearGradient(origin[0], origin[1], a[0], a[1]);
+    grad.addColorStop(0, rgbaStr(rgb, 0.10));
+    grad.addColorStop(0.45, rgbaStr(rgb, 0.55));
+    grad.addColorStop(1, rgbaStr(rgb, 0.95));
+    g.strokeStyle = color; g.globalAlpha = 0.30; g.lineWidth = 10; g.shadowColor = color; g.shadowBlur = 20;
+    g.beginPath(); g.moveTo(origin[0], origin[1]); g.lineTo(a[0], a[1]); g.stroke();
+    g.strokeStyle = grad; g.globalAlpha = 1; g.lineWidth = 4; g.shadowBlur = 10;
+    g.beginPath(); g.moveTo(origin[0], origin[1]); g.lineTo(a[0], a[1]); g.stroke();
+    const mx = origin[0] + (a[0] - origin[0]) * 0.35, my = origin[1] + (a[1] - origin[1]) * 0.35;
+    g.strokeStyle = '#ffffff'; g.globalAlpha = 0.9; g.lineWidth = 1.6; g.shadowBlur = 0;
+    g.beginPath(); g.moveTo(mx, my); g.lineTo(a[0], a[1]); g.stroke();
     g.fillStyle = '#ffffff'; g.shadowColor = color; g.shadowBlur = 12;
-    g.beginPath(); g.arc(a[0], a[1], 2.4, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(a[0], a[1], 2.6, 0, Math.PI * 2); g.fill();
     g.shadowBlur = 0;
   }
-  g.restore();
+  const or = 3 * es + 1;
+  g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 14;
+  g.beginPath(); g.arc(origin[0], origin[1], or, 0, Math.PI * 2); g.fill();
+  g.shadowBlur = 0; g.fillStyle = '#ffffff';
+  g.beginPath(); g.arc(origin[0], origin[1], or * 0.45, 0, Math.PI * 2); g.fill();
   g.globalAlpha = 1;
-  const k = 1 - pe;
-  return { se: pe, closed: pe >= 1, holeArea: k * k * w * h, done: t >= 1 };
+  return { se: pe, closed: pe >= 1, holeArea: k * k * w * h, holePoly: inner, holeLocal, tipsLocal: [0, 2, 4, 6].map(i => holeLocal[i]), done: t >= 1 };
 }
