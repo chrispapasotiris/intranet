@@ -2203,20 +2203,25 @@ function mountLyricsPanel() {
     const panel = d.querySelector('.lyrics-panel');
     const col = rgbStr(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')));
     if (panel) {
-      panel.style.opacity = anim === '2' ? '0' : '1';
-      panel.style.clipPath = anim === '2' ? '' : 'inset(0 0 100% 0)';
-      if (anim === '2') panel.style.transition = 'opacity .2s ease';
+      panel.style.opacity = '1';
+      panel.style.clipPath = anim === '2' ? 'polygon(0px 0px,0px 0px,0px 0px)' : 'inset(0 0 100% 0)';
     }
     const lead = d.querySelector('.pj-lead');
     if (cv) lyrLaserStop = mountLaser(cv, col, anim === '2' ? 4000 : 870,
       () => { if (panel) { panel.style.clipPath = ''; panel.style.opacity = '1'; } if (lead) lead.classList.add('pj-done'); },
-      (se, closed) => {
+      (se, closed, poly) => {
         if (panel) {
-          if (anim === '2') { panel.style.clipPath = ''; if (closed) panel.style.opacity = '1'; }
-          else panel.style.clipPath = 'inset(0 0 ' + ((1 - se) * 100).toFixed(2) + '% 0)';
+          if (anim === '2') {
+            if (closed || !poly || !poly.length) panel.style.clipPath = '';
+            else {
+              const rw = cv ? cv.clientWidth : 0, rh = cv ? cv.clientHeight : 0;
+              const ring = [[0, 0], [rw, 0], [rw, rh], [0, rh], [0, 0]].concat([poly[0]], poly.slice().reverse(), [poly[0]]);
+              panel.style.clipPath = 'polygon(' + ring.map(pt => pt[0].toFixed(1) + 'px ' + pt[1].toFixed(1) + 'px').join(',') + ')';
+            }
+          } else panel.style.clipPath = 'inset(0 0 ' + ((1 - se) * 100).toFixed(2) + '% 0)';
         }
         if (lead) lead.style.top = (se * 100).toFixed(2) + '%';
-      }, anim, rgbStr(mixRgb(tc, [8, 3, 13], 0.82)));
+      }, anim);
   } else {
     const panel = d.querySelector('.lyrics-panel');
     if (panel) { panel.style.opacity = '1'; panel.style.clipPath = ''; }
