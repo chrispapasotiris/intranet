@@ -1,4 +1,4 @@
-import { parseLRC, lyricsViewHTML, readLyricsAuto, saveLyricsUnified } from './lyrics.js';
+import { parseLRC, lyricsViewHTML, readLyricsAuto, saveLyricsUnified, syncLyricsTo } from './lyrics.js';
 import { mountLaser } from './core/laser.js';
 import { electricField } from './core/fx.js';
 import { Store } from './core/store.js';
@@ -37,6 +37,7 @@ let lyricsOn = false;
 const lyrCache = new Map();
 let lyrPanelKey = '';
 let lyrLaserStop = null;
+let lyrSyncStop = null;
 
 let app = document.getElementById('app');
 const overlayRoot = document.createElement('div');
@@ -2142,8 +2143,9 @@ function mountLyricsPanel() {
   const anim = prefs.lyricsAnim === '2' ? '2' : (prefs.lyricsAnim === '1' || prefs.lyricsAnim === 'projector') ? '1' : 'default';
   const key = lyricsOn && raw.trim() ? live.id + '|' + anim + '|' + raw.length : '';
   const old = document.getElementById('lyrics_panel_container');
-  if (!key) { if (old) old.remove(); lyrPanelKey = ''; return; }
+  if (!key) { if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; } if (old) old.remove(); lyrPanelKey = ''; return; }
   if (old && lyrPanelKey === key) return;
+  if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; }
   if (old) old.remove();
   if (lyrLaserStop) { lyrLaserStop(); lyrLaserStop = null; }
   lyrPanelKey = key;
@@ -2168,6 +2170,32 @@ function mountLyricsPanel() {
   if (panelEl) {
     panelEl.style.background = 'linear-gradient(160deg,' + rgbStr(mixRgb(tc, [255, 255, 255], 0.15)) + ' 0%,' + rgbStr(tc) + ' 30%,' + rgbStr(mixRgb(tc, [0, 0, 0], 0.55)) + ' 100%)';
     panelEl.style.filter = 'drop-shadow(0 0 16px ' + rgbaStr(tc, 0.55) + ') drop-shadow(0 0 42px ' + rgbaStr(tc, 0.25) + ')';
+  }
+  const contentEl = d.querySelector('.lyrics-content');
+  if (contentEl && panelEl) {
+    let lastIdx = -1, lastUserScroll = 0, alive = true, raf = 0;
+    contentEl.addEventListener('scroll', () => { lastUserScroll = Date.now(); }, { passive: true });
+    const seek = tm => {
+      try {
+        if (PS && typeof PS.seek === 'function') PS.seek(tm);
+        else if (PS && PS.audio) PS.audio.currentTime = tm;
+        else { const a = document.querySelector('audio'); if (a) a.currentTime = tm; }
+      } catch {}
+    };
+    panelEl.addEventListener('click', e => {
+      const l = e.target.closest('.lyrics-line[data-time]');
+      if (l) seek(parseFloat(l.dataset.time));
+    });
+    const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const tick = () => {
+      if (!alive) return;
+      const t = (PS && typeof PS.time === 'number') ? PS.time : (((PS && PS.audio) ? PS.audio.currentTime : 0) || (document.querySelector('audio') || {}).currentTime || 0);
+      const idx = syncLyricsTo(panelEl, t, { lastIdx, smooth: !reduced, scroll: Date.now() - lastUserScroll > 4000 });
+      if (idx >= 0) lastIdx = idx;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    lyrSyncStop = () => { alive = false; cancelAnimationFrame(raf); };
   }
   const top = d.querySelector('.lyr-top');
   if (top && panelEl) {

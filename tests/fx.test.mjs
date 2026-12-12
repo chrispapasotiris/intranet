@@ -27,7 +27,7 @@ test('ephemera: νήματα απλωμένα σε όλη την επιφάνε�
   assert.ok(Math.min(...xs) < 120 && Math.max(...xs) > 280);
   assert.ok(Math.min(...ys) < 180 && Math.max(...ys) > 420);
   assert.ok(s.calls.strokes.some(x => x.style === '#ffffff'));
-  assert.ok(s.calls.strokes.some(x => x.style === '#44ccff' && x.w === 3));
+  assert.ok(s.calls.strokes.some(x => x.style === '#44ccff' && x.w === 4));
   assert.ok(s.calls.strokes.length > 40);
   assert.equal(s.calls.removes, 1);
   assert.equal(s.cv.width, 400);

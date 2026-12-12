@@ -16,7 +16,7 @@ export function escapeHtml(s) {
 export const CHAMFER = 'polygon(18px 0,calc(100% - 18px) 0,100% 18px,100% calc(100% - 18px),calc(100% - 18px) 100%,18px 100%,0 calc(100% - 18px),0 18px)';
 export function lyricsViewHTML(data) {
   if (!data || !data.lyrics || !data.lyrics.length) return '';
-  const lines = data.lyrics.map((l, i) => '<div class="lyrics-line"' + (l.time !== null ? ' data-time="' + l.time.toFixed(2) + '"' : '') + ' data-idx="' + i + '">' + escapeHtml(l.text) + '</div>').join('');
+  const lines = data.lyrics.map((l, i) => '<div class="lyrics-line"' + (l.time !== null ? ' data-time="' + l.time.toFixed(2) + '"' : '') + ' data-idx="' + i + '"><span class="lyr-txt">' + escapeHtml(l.text) + '</span></div>').join('');
   return '<div class="lyrics-panel"><div class="lyr-hull">' +
     '<div class="lyr-top"><div class="lyr-grip"></div>' +
     '<div class="lyrics-header"><span class="lyrics-title">ΣΤΙΧΟΙ</span></div></div>' +
@@ -59,4 +59,37 @@ export async function saveLyricsUnified(item, text) {
     await p.writeBytes({ path, data: toB64(new TextEncoder().encode(text)) });
     return { mode: 'sidecar', path };
   } catch { return { mode: 'store', path: item.filePath }; }
+}
+
+export function lyricLineState(lines, t) {
+  let idx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const tm = parseFloat(lines[i].dataset.time);
+    if (!Number.isFinite(tm)) continue;
+    if (tm <= t + 0.12) idx = i; else break;
+  }
+  return idx;
+}
+export function syncLyricsTo(panel, t, opts = {}) {
+  if (!panel) return -1;
+  const content = panel.querySelector('.lyrics-content');
+  const lines = Array.from(panel.querySelectorAll('.lyrics-line'));
+  const timed = lines.filter(l => l.dataset.time !== undefined);
+  if (!timed.length) return -1;
+  const idx = lyricLineState(timed, t);
+  lines.forEach(l => { l.classList.remove('active'); l.style.removeProperty('--p'); });
+  if (idx < 0) return -1;
+  const cur = timed[idx];
+  cur.classList.add('active');
+  const t0 = parseFloat(cur.dataset.time);
+  const nxt = timed[idx + 1];
+  const t1 = nxt ? parseFloat(nxt.dataset.time) : t0 + 4;
+  const p = Math.max(0, Math.min(1, (t - t0) / Math.max(0.4, t1 - t0)));
+  cur.style.setProperty('--p', (p * 100).toFixed(1) + '%');
+  if (content && opts.scroll !== false && (opts.force || idx !== opts.lastIdx)) {
+    const top = Math.max(0, cur.offsetTop - content.clientHeight * 0.38);
+    if (opts.smooth && content.scrollTo) content.scrollTo({ top, behavior: 'smooth' });
+    else content.scrollTop = top;
+  }
+  return idx;
 }
