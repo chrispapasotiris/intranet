@@ -105,7 +105,8 @@ export function laserFrame2(g, w, h, t, color, surf) {
   const u0 = surf ? (surf.u2 || 0) : 0;
   const inner = hole(pe);
   const outer = u0 === 0 ? [[0, 0], [w, 0], [w, h], [0, h]] : hole(u0);
-  if (surf && pe > u0) {
+  if (surf && (pe > u0 || !surf.started)) {
+    surf.started = true;
     const sg = surf.ctx;
     sg.save();
     sg.beginPath();
