@@ -93,15 +93,47 @@ export function laserFrame2(g, w, h, t, color, surf, surface) {
     const sc = F / (F - zz);
     return [cx + (pt[0] - cx) * sc, cy + y * Math.cos(TILT) * sc];
   };
-  const ch = Math.min(w, h) * 0.22;
-  const OCT0 = [[ch, 0], [w - ch, 0], [w, ch], [w, h - ch], [w - ch, h], [ch, h], [0, h - ch], [0, ch]];
-  const phi = pe * 1.6, k = 1 - pe;
-  const holeLocal = OCT0.map(pt => {
-    const x = (pt[0] - cx) * k, y = (pt[1] - cy) * k;
-    const co = Math.cos(phi), q = Math.sin(phi);
-    return [cx + x * co - y * q, cy + x * q + y * co];
-  });
+  const oct = (R, rot) => {
+    const pts = [];
+    for (let i = 0; i < 8; i++) {
+      const a = rot + i * Math.PI / 4;
+      pts.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]);
+    }
+    return pts;
+  };
+  const R0 = (Math.hypot(w, h) / 2) / Math.cos(Math.PI / 8) * 1.15;
+  const phi = pe * 1.6;
+  const holeLocal = oct(R0 * (1 - pe), phi);
   const inner = holeLocal.map(pt => P3(pt, 0));
+  const clipRect = pts => {
+    let out = pts;
+    const edges = [
+      { inside: q => q[0] >= 0, cross: (a, b) => [0, a[1] + (b[1] - a[1]) * ((0 - a[0]) / (b[0] - a[0]))] },
+      { inside: q => q[0] <= w, cross: (a, b) => [w, a[1] + (b[1] - a[1]) * ((w - a[0]) / (b[0] - a[0]))] },
+      { inside: q => q[1] >= 0, cross: (a, b) => [a[0] + (b[0] - a[0]) * ((0 - a[1]) / (b[1] - a[1])), 0] },
+      { inside: q => q[1] <= h, cross: (a, b) => [a[0] + (b[0] - a[0]) * ((h - a[1]) / (b[1] - a[1])), h] },
+    ];
+    for (const e of edges) {
+      const inp = out; out = [];
+      for (let i = 0; i < inp.length; i++) {
+        const cur = inp[i], prev = inp[(i + inp.length - 1) % inp.length];
+        const ci = e.inside(cur), pi = e.inside(prev);
+        if (ci) { if (!pi) out.push(e.cross(prev, cur)); out.push(cur); }
+        else if (pi) out.push(e.cross(prev, cur));
+      }
+      if (!out.length) break;
+    }
+    return out;
+  };
+  const polyArea = pts => {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+      a += p1[0] * p2[1] - p2[0] * p1[1];
+    }
+    return Math.abs(a) / 2;
+  };
+  const visible = clipRect(inner);
   const tips = [0, 2, 4, 6].map(i => inner[i]);
   const origin = P3([cx, cy], -D * (2 - es));
   const rgb = hexRgb(color);
@@ -111,6 +143,7 @@ export function laserFrame2(g, w, h, t, color, surf, surface) {
     const sg = surf.ctx;
     const outer = u0 === 0 ? [[0, 0], [w, 0], [w, h], [0, h]] : (surf.prevInner || inner);
     sg.save();
+    sg.beginPath(); sg.rect(0, 0, w, h); sg.clip();
     sg.beginPath();
     outer.forEach((pt, i) => i ? sg.lineTo(pt[0], pt[1]) : sg.moveTo(pt[0], pt[1]));
     sg.closePath();
@@ -127,6 +160,8 @@ export function laserFrame2(g, w, h, t, color, surf, surface) {
   }
   g.clearRect(0, 0, w, h);
   if (surf) g.drawImage(surf.canvas, 0, 0, w, h);
+  g.save();
+  g.beginPath(); g.rect(0, 0, w, h); g.clip();
   g.lineCap = 'round';
   g.strokeStyle = color; g.lineWidth = 5; g.shadowColor = color; g.shadowBlur = 16; g.globalAlpha = 0.5;
   g.beginPath(); inner.forEach((pt, i) => i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])); g.closePath(); g.stroke();
@@ -154,6 +189,7 @@ export function laserFrame2(g, w, h, t, color, surf, surface) {
   g.beginPath(); g.arc(origin[0], origin[1], or, 0, Math.PI * 2); g.fill();
   g.shadowBlur = 0; g.fillStyle = '#ffffff';
   g.beginPath(); g.arc(origin[0], origin[1], or * 0.45, 0, Math.PI * 2); g.fill();
+  g.restore();
   g.globalAlpha = 1;
-  return { se: pe, closed: pe >= 1, holeArea: k * k * w * h, holePoly: inner, holeLocal, tipsLocal: [0, 2, 4, 6].map(i => holeLocal[i]), done: t >= 1 };
+  return { se: pe, closed: pe >= 1, holeArea: polyArea(visible), holePoly: visible, holeLocal, tipsLocal: [0, 2, 4, 6].map(i => holeLocal[i]), done: t >= 1 };
 }
