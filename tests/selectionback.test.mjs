@@ -42,4 +42,5 @@ test('το πίσω βελάκι τερματίζει το selection mode σε �
   back.click();
   assert.equal(H.selectionState().on, false);
   assert.equal(H.selectionState().count, 0);
+  assert.equal(document.getElementById('selmode_banner'), null);
 });

@@ -271,15 +271,7 @@ function restoreUi() {
   if (u.mSel) mSel = u.mSel;
 }
 function exitSelectionMode() {
-  const allBtn = Array.from(document.querySelectorAll('button')).find(b => (b.textContent || '').trim() === 'Όλα');
-  if (!allBtn) return;
-  const bar = allBtn.closest('div');
-  const exitBtn = bar && Array.from(bar.querySelectorAll('button')).find(b => /Ακύρωση|Τέλος|Έξοδος|✕|×/.test((b.textContent || '').trim()) || /cancel|exit|close/i.test((b.id || '') + ' ' + (b.className || '')));
-  const toggle = Array.from(document.querySelectorAll('button')).find(b => /Επιλογή|select/i.test((b.textContent || '').trim() + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.id || '')));
-  const target = exitBtn || toggle;
-  if (target) { target.click(); return; }
-  if (bar) bar.remove();
-  document.querySelectorAll('.selbox input, input.selbox').forEach(c => { c.checked = false; });
+  if (sel.mode) selExit();
 }
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
@@ -2088,6 +2080,14 @@ function selBarHTML() {
     '<label class="check selall"><input type="checkbox" id="sel_all"' + (all ? ' checked' : '') + '> Όλα</label></div>' +
     '<div class="selrow selrow2"><input type="text" id="sel_newname" placeholder="νέο όνομα…"><span class="muted">' + sel.ids.size + ' επιλεγμένα</span></div></div>';
 }
+function scopedSelKeys() {
+  if (sel.mode === 'artists') return store.live('creators').map(c => c.id);
+  const aud = allAudio();
+  if (mSel.indexOf('artist:') === 0) return aud.filter(i => i.creatorId === mSel.slice(7)).map(i => i.id);
+  if (mSel === 'favorites') return aud.filter(i => i.fav).map(i => i.id);
+  if (mSel.indexOf('album:') === 0) { const al = mSel.slice(6).split('|')[0]; return aud.filter(i => (i.album || '') === al).map(i => i.id); }
+  return aud.map(i => i.id);
+}
 function selEnter(mode, keys) { sel.mode = mode; sel.ids = new Set(keys); render(); }
 function selExit() { sel.mode = null; sel.ids = new Set(); render(); }
 async function selApply() {
@@ -2209,10 +2209,21 @@ function mountLyricsChip() {
     b.style.borderRadius = (getComputedStyle(bar).borderTopLeftRadius || '14px') + ' ' + (getComputedStyle(bar).borderTopLeftRadius || '14px') + ' 0 0';
     document.body.appendChild(b);
   } else {
-    b.id = 'lyrchip'; b.className = 'lyrhandle lyrchip-thin';
-    b.style.left = '0'; b.style.right = '0'; b.style.width = 'auto'; b.style.transform = 'none';
-    document.body.appendChild(b);
+    return;
   }
+  const tcH = hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary'));
+  const vio = mixRgb(tcH, [122, 44, 190], 0.5);
+  b.style.height = '18px';
+  b.style.display = 'flex';
+  b.style.alignItems = 'center';
+  b.style.justifyContent = 'center';
+  b.style.background = 'linear-gradient(100deg, rgb(' + tcH.join(',') + '), rgb(' + vio.join(',') + '))';
+  b.style.color = '#fff';
+  b.style.borderTop = '1px solid rgba(255,255,255,.28)';
+  b.style.boxShadow = '0 -3px 14px rgba(' + tcH.join(',') + ',.45)';
+  b.style.overflow = 'hidden';
+  const sp = b.querySelector('span');
+  if (sp) { sp.style.letterSpacing = '.18em'; sp.style.fontSize = '10px'; sp.style.color = '#fff'; sp.style.textShadow = '0 1px 6px rgba(0,0,0,.45)'; }
   b.onclick = () => restoreLyrics();
   const upd = () => {
     const t = (PS && typeof PS.time === 'number') ? PS.time : (((PS && PS.audio) ? PS.audio.currentTime : 0) || 0);
@@ -2426,12 +2437,13 @@ function mountLyricsAffordance() {
   } else { b.style.border = '0'; b.style.background = 'none'; b.style.boxShadow = 'none'; }
   b.onclick = e => {
     e.stopPropagation();
-    if (has) { if (lyricsOn) closeLyrics(); else { lyricsOn = true; mountLyricsPanel(); mountLyricsAffordance(); } }
+    if (has) { if (lyricsOn && lyricsMin) restoreLyrics(); else if (lyricsOn) closeLyrics(); else { lyricsOn = true; mountLyricsPanel(); mountLyricsAffordance(); } }
     else openLyricsEditor(it.id);
   };
   host.appendChild(b);
 }
 function navigateBack() {
+  if (sel.mode) selExit();
   if (sel.mode) { selExit(); return true; }
   if (viewer) { viewer = null; render(); return true; }
   if (catPanel) { catPanel = false; render(); return true; }
@@ -2755,7 +2767,7 @@ document.addEventListener('click', e => {
 window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); },
   setViewer: v => { viewer = v; render(); },
   navigateBack, uiState: () => ({ world, mSel, viewer, drawerOpen, selMode: sel.mode }),
-  selEnter, selApply, selState: () => sel, exitSelectionMode, selectionState: () => { const a = Array.from(document.querySelectorAll('button')).find(b => (b.textContent || '').trim() === 'Όλα'); return { on: !!a, count: document.querySelectorAll('.selbox input:checked, input.selbox:checked').length }; }, selectModeOn: () => { const t = Array.from(document.querySelectorAll('button')).find(b => /Επιλογή|select/i.test((b.textContent || '').trim() + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.id || ''))); if (t) t.click(); }, openLyricsEditor, closeLyrics, minimizeLyrics, restoreLyrics, lyricsViewChange: lyricsOnViewChange, lyricsState: () => ({ on: lyricsOn, min: lyricsMin }), setLyricsAnim: v => { prefs = savePrefs({ lyricsAnim: v }); lyrPanelKey = ''; mountLyricsPanel(); }, lyricsOn: () => lyricsOn, resetLyrics: () => { lyricsOn = false; lyrPanelKey = ''; mountLyricsPanel(); mountLyricsAffordance(); },
+  selEnter, selApply, selState: () => sel, exitSelectionMode, selectionState: () => ({ on: !!sel.mode, count: sel.ids.size }), selectModeOn: () => selEnter('artists', []), openLyricsEditor, closeLyrics, minimizeLyrics, restoreLyrics, lyricsViewChange: lyricsOnViewChange, lyricsState: () => ({ on: lyricsOn, min: lyricsMin }), setLyricsAnim: v => { prefs = savePrefs({ lyricsAnim: v }); lyrPanelKey = ''; mountLyricsPanel(); }, lyricsOn: () => lyricsOn, resetLyrics: () => { lyricsOn = false; lyrPanelKey = ''; mountLyricsPanel(); mountLyricsAffordance(); },
   dismissMini, undoMini, moveQueue, restoreQueue, saveQueue, deleteTrack, showUndoPill, miniHidden: () => !!miniHidden, queueIds: () => Q.map(x => x.id), psIndex: () => PS.index,
   exportNow: async pass => { const j = await sealBackup(store.exportData()); return pass ? encryptBackup(j, pass) : j; },
   importNow: async (text, pass) => {
