@@ -18,7 +18,7 @@ export function lyricsViewHTML(data) {
   if (!data || !data.lyrics || !data.lyrics.length) return '';
   const lines = data.lyrics.map((l, i) => '<div class="lyrics-line"' + (l.time !== null ? ' data-time="' + l.time.toFixed(2) + '"' : '') + ' data-idx="' + i + '"><span class="lyr-txt">' + escapeHtml(l.text) + '</span></div>').join('');
   return '<div class="lyrics-panel"><div class="lyr-hull">' +
-    '<div class="lyr-top"><div class="lyr-grip"></div>' +
+    '<div class="lyr-top"><div class="lyr-grip"><svg viewBox="0 0 16 8" aria-hidden="true"><polyline points="1,2 8,6.5 15,2"/></svg></div>' +
     '<div class="lyrics-header"><span class="lyrics-title">ΣΤΙΧΟΙ</span></div></div>' +
     '<div class="lyrics-content">' + lines + '</div></div></div>';
 }

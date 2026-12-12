@@ -149,7 +149,7 @@ test('τρεις τρόποι κλεισίματος: συρτάρι, ηλεκτ
   assert.equal(document.getElementById('lyrics_panel_container'), null);
   open();
   const opts = Array.from(document.getElementById('lyr_anim').options).map(o => o.value);
-  assert.deepEqual(opts, ['default', '1', '2']);
+  assert.deepEqual(opts, ['default', '1', '2', '3']);
   assert.equal(document.querySelector('.lyr-status'), null);
 });
 

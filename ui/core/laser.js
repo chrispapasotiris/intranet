@@ -106,8 +106,8 @@ export function mountLaser(canvas, color, dur, onDone, onProgress, mode = '1') {
   let raf = 0;
   const step = now => {
     const t = Math.min(1, (now - t0) / dur);
-    const st = mode === '2' ? laserFrame2(g, W, H, t, color, surf) : laserFrame(g, W, H, t, color, surf);
-    if (onProgress) onProgress(st.se, st.closed, st.holePoly);
+    const st = mode === '2' ? laserFrame2(g, W, H, t, color, surf) : mode === '3' ? laserFrame3(g, W, H, t, color) : laserFrame(g, W, H, t, color, surf);
+    if (onProgress) onProgress(st.se, st.closed || st.done, st.holePoly || st.clip);
     if (t < 1) raf = requestAnimationFrame(step);
     else { canvas.classList.add('pj-done'); if (onDone) onDone(); }
   };
@@ -211,4 +211,44 @@ export function laserFrame2(g, w, h, t, color, surf) {
   g.restore();
   g.globalAlpha = 1;
   return { se: pe, closed: pe >= 1, holeArea: polyArea(visible), holePoly: visible, holeLocal, tipsLocal: [0, 2, 4, 6].map(i => holeLocal[i]), dev, done: t >= 1 };
+}
+
+export function staircaseClip(widths, w, h) {
+  const B = widths.length, hb = h / B;
+  const pts = [[0, 0]];
+  for (let b = 0; b < B; b++) {
+    const x = widths[b] * w;
+    pts.push([x, b * hb]);
+    pts.push([x, (b + 1) * hb]);
+  }
+  pts.push([0, h]);
+  return 'polygon(' + pts.map(q => q[0].toFixed(1) + 'px ' + q[1].toFixed(1) + 'px').join(',') + ')';
+}
+export function laserFrame3(g, w, h, t, color) {
+  const N = 24;
+  const S = 3 / (N + 2);
+  const p = Math.max(0, Math.min(1, t));
+  const widths = new Array(N).fill(0);
+  const beams = [];
+  for (let k = 0; k < 3; k++) {
+    for (let c = 0; c * 3 + k < N; c++) {
+      const b = c * 3 + k;
+      const start = c * S + k * S / 3;
+      const u = (p - start) / S;
+      if (u >= 1) widths[b] = 1;
+      else if (u > 0) { widths[b] = u; beams.push({ b, u, y: (b + 0.5) * h / N, x: u * w }); }
+    }
+  }
+  g.clearRect(0, 0, w, h);
+  const rgb = hexRgb(color);
+  g.lineCap = 'round';
+  const hb = h / N;
+  for (const bm of beams) {
+    const grad = g.createLinearGradient(0, bm.y, bm.x, bm.y);
+    grad.addColorStop(0, rgbaStr(rgb, 0));
+    grad.addColorStop(1, rgbaStr(rgb, 0.22));
+    g.fillStyle = grad; g.fillRect(0, bm.b * hb, bm.x, hb);
+    ionBeam(g, [0, bm.y], [bm.x, bm.y], rgb, t * 4000, bm.b, 0.8);
+  }
+  return { se: p, widths, beams: beams.length, clip: staircaseClip(widths, w, h), done: p >= 1 };
 }
