@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { laserFrame2 } from '../ui/core/laser.js';
 const ctx = () => {
-  const calls = { strokes: [], arcs: [], moves: [], clips: 0, fills: [] };
+  const calls = { strokes: [], arcs: [], moves: [], clips: [], fills: [] };
   return {
     calls, lineCap: '', lineWidth: 0, globalAlpha: 1, strokeStyle: '', fillStyle: '', shadowBlur: 0, shadowColor: '',
     clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, moveTo(x, y) { calls.moves.push([x, y]); }, lineTo(x, y) { calls.moves.push([x, y]); }, closePath() {},
