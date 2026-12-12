@@ -26,6 +26,12 @@ H.setWorld('music');
 H.playContext(H.store.live('items'), 0, false);
 H.setSel('now');
 
+
+import { afterEach } from 'node:test';
+afterEach(() => {
+  const HH = window.__intranet;
+  if (HH) { try { HH.closeLyrics(); } catch {} try { HH.resetLyrics(); } catch {} }
+});
 test('minimize: chip παντού, auto-min έξω από το now, auto-restore στο τρέχον σημείο', async () => {
   H.resetLyrics();
   H.setLyricsAnim('default');
@@ -83,4 +89,26 @@ test('tap στο handle κάνει minimize· το drag προς τα κάτω �
   ev2('pointerdown', 100); ev2('pointermove', 260); ev2('pointerup', 260);
   assert.equal(document.getElementById('lyrics_panel_container'), null);
   assert.equal(H.lyricsState().on, false);
+});
+
+test('με υπάρχον mini bar: ένα μόνο πλαίσιο — handle LYRICS μέσα του, όχι δεύτερο floating', async () => {
+  H.resetLyrics();
+  const it = H.store.live('items')[0];
+  await H.store.upsert('items', { ...it, lyrics: '[00:01.00]alpha' });
+  H.setSel('now'); H.render();
+  document.getElementById('lyr_affordance').click();
+  const host = document.createElement('div');
+  host.id = 'miniplayer';
+  document.body.appendChild(host);
+  H.minimizeLyrics();
+  assert.equal(document.getElementById('lyrchip'), null);
+  const h = document.getElementById('lyrhandle');
+  assert.ok(h);
+  assert.equal(h.parentElement.id, 'miniplayer');
+  assert.ok(h.textContent.includes('LYRICS'));
+  h.click();
+  assert.ok(document.getElementById('lyrics_panel_container'));
+  assert.equal(document.getElementById('lyrhandle'), null);
+  host.remove();
+  H.closeLyrics();
 });

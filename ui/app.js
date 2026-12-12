@@ -2143,24 +2143,63 @@ function chipFmt(t) {
   const m = Math.floor(t / 60), ss = Math.floor(t % 60);
   return m + ':' + (ss < 10 ? '0' : '') + ss;
 }
+function findMiniBar() {
+  const vh = window.innerHeight || 800;
+  let best = null, bestArea = Infinity;
+  for (const el of document.querySelectorAll('body div, body footer, body section, body nav')) {
+    const cs = getComputedStyle(el);
+    if (cs.position !== 'fixed' && cs.position !== 'sticky' && cs.position !== 'absolute') continue;
+    const r = el.getBoundingClientRect();
+    if (r.height < 24 || r.height > 120 || r.bottom < vh * 0.8) continue;
+    const btns = el.querySelectorAll('button');
+    if (btns.length < 2 || btns.length > 8) continue;
+    const hasPlay = Array.from(btns).some(b => /play|pause|παύση|αναπαραγωγή/i.test((b.id || '') + (b.className || '') + (b.getAttribute('aria-label') || '') + b.textContent));
+    if (!hasPlay) continue;
+    const area = r.width * r.height;
+    if (area < bestArea) { bestArea = area; best = el; }
+  }
+  return best;
+}
 function mountLyricsChip() {
-  const old = document.getElementById('lyrchip');
-  if (old) old.remove();
+  const old = document.getElementById('lyrchip'); if (old) old.remove();
+  const oh = document.getElementById('lyrhandle'); if (oh) oh.remove();
   if (chipTimer) { clearInterval(chipTimer); chipTimer = null; }
   if (!lyricsOn || !lyricsMin) return;
   const cur = Q[PS.index];
   const live = cur ? (store.live('items').find(x => x.id === cur.id) || cur) : null;
   if (!live) return;
+  const selHost = document.querySelector('#miniplayer, .miniplayer, #minibar, .minibar, #npmini, .npmini, #nowmini, .nowmini');
+  const bar = selHost ? null : findMiniBar();
   const b = document.createElement('button');
-  b.id = 'lyrchip'; b.className = 'lyrchip';
-  b.innerHTML = '<span class="lyrchip-eq"><i></i><i></i><i></i></span><span class="lyrchip-t">' + esc(live.title || '') + '</span><span class="lyrchip-time">0:00</span><span class="lyrchip-bar"><i></i></span>';
+  b.innerHTML = '<span>lyrics</span><i class="lyrhandle-bar"></i>';
+  if (selHost) {
+    b.id = 'lyrhandle'; b.className = 'lyrhandle';
+    b.style.position = 'absolute';
+    b.style.bottom = '100%';
+    b.style.left = '50%';
+    b.style.transform = 'translateX(-50%)';
+    b.style.marginBottom = '4px';
+    selHost.appendChild(b);
+  } else if (bar) {
+    const r = bar.getBoundingClientRect();
+    const vh = window.innerHeight || 800;
+    b.id = 'lyrhandle'; b.className = 'lyrhandle';
+    b.style.position = 'fixed';
+    b.style.left = (r.left + r.width / 2) + 'px';
+    b.style.bottom = (vh - r.top + 4) + 'px';
+    b.style.transform = 'translateX(-50%)';
+    b.style.zIndex = '119';
+    document.body.appendChild(b);
+  } else {
+    b.id = 'lyrchip'; b.className = 'lyrhandle lyrchip-thin';
+    document.body.appendChild(b);
+  }
   b.onclick = () => restoreLyrics();
-  document.body.appendChild(b);
   const upd = () => {
     const t = (PS && typeof PS.time === 'number') ? PS.time : (((PS && PS.audio) ? PS.audio.currentTime : 0) || 0);
     const dur = (PS && PS.duration) || (live.duration || 0);
-    const el = b.querySelector('.lyrchip-time'); if (el) el.textContent = chipFmt(t);
-    const bar = b.querySelector('.lyrchip-bar i'); if (bar) bar.style.width = (dur ? Math.min(100, t / dur * 100) : 0).toFixed(1) + '%';
+    const bar = b.querySelector('.lyrhandle-bar');
+    if (bar) bar.style.width = (dur ? Math.min(100, t / dur * 100) : 0).toFixed(1) + '%';
     b.classList.toggle('paused', !(PS && PS.playing));
   };
   upd();
@@ -2174,6 +2213,8 @@ function minimizeLyrics() {
 function restoreLyrics() {
   lyricsMin = false; lyricsAutoMin = false;
   mountLyricsPanel(); mountLyricsChip();
+  const p = document.querySelector('#lyrics_panel_container .lyrics-panel');
+  if (p) { p.style.transform = 'translateY(16px)'; requestAnimationFrame(() => { p.style.transform = ''; }); }
 }
 function lyricsOnViewChange(v) {
   if (!lyricsOn) return;
@@ -2252,16 +2293,32 @@ function mountLyricsPanel() {
     raf = rAF(tick);
     lyrSyncStop = () => { alive = false; cAF(raf); };
   }
+  let gripEl = d.querySelector('.lyr-grip');
+  const topEl = d.querySelector('.lyr-top');
+  if (!gripEl && topEl) {
+    gripEl = document.createElement('div');
+    gripEl.className = 'lyr-grip';
+    topEl.insertBefore(gripEl, topEl.firstChild);
+  }
+  if (gripEl) {
+    gripEl.style.cssText = 'width:84px;height:16px;margin:4px auto 0;display:flex;align-items:center;justify-content:center;background:rgba(' + tc.join(',') + ',0.22);border:1px solid rgba(' + tc.join(',') + ',0.55);border-radius:8px;box-shadow:0 0 10px rgba(' + tc.join(',') + ',0.4);position:relative;z-index:2;cursor:pointer';
+    gripEl.innerHTML = '<svg viewBox="0 0 16 8" width="18" height="9" aria-hidden="true"><polyline points="1,2 8,6.5 15,2" fill="none" stroke="rgb(' + tc.join(',') + ')" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+  const headEl = d.querySelector('.lyrics-header');
+  if (headEl) { headEl.style.paddingTop = '2px'; headEl.style.marginTop = '0'; }
+  if (topEl) topEl.style.paddingTop = '2px';
   const top = d.querySelector('.lyr-top');
   if (top && panelEl) {
-    let dy0 = null;
+    let dy0 = null, downGrip = false;
     const grip = d.querySelector('.lyr-grip');
     if (grip) grip.addEventListener('pointerup', e => {
-      if (dy0 !== null && Math.abs(e.clientY - dy0) < 8) minimizeLyrics();
+      if (dy0 !== null && Math.abs(e.clientY - dy0) < 8) { e.stopPropagation(); minimizeLyrics(); }
     });
-    const down = e => { dy0 = e.clientY; if (top.setPointerCapture && e.pointerId !== undefined) { try { top.setPointerCapture(e.pointerId); } catch {} } panelEl.style.transition = 'none'; };
+    const down = e => { dy0 = e.clientY; downGrip = !!(e.target.closest && e.target.closest('.lyr-grip')); if (top.setPointerCapture && e.pointerId !== undefined) { try { top.setPointerCapture(e.pointerId); } catch {} } panelEl.style.transition = 'none'; };
     const move = e => { if (dy0 === null) return; const dy = Math.max(0, e.clientY - dy0); panelEl.style.transform = 'translateY(' + (dy * 0.7).toFixed(1) + 'px)'; panelEl.style.opacity = String(Math.max(0.25, 1 - dy / 420)); };
-    const up = e => { if (dy0 === null) return; const dy = Math.max(0, e.clientY - dy0); dy0 = null; panelEl.style.transition = 'transform .25s ease, opacity .25s ease'; if (dy > 90) { lyricsOn = false; mountLyricsPanel(); mountLyricsAffordance(); } else { panelEl.style.transform = ''; panelEl.style.opacity = '1'; } };
+    const up = e => { if (dy0 === null) return; const dy = Math.max(0, e.clientY - dy0); dy0 = null;
+      if (downGrip && dy < 8) { downGrip = false; e.stopPropagation(); minimizeLyrics(); return; }
+      downGrip = false; panelEl.style.transition = 'transform .25s ease, opacity .25s ease'; if (dy > 90) { lyricsOn = false; mountLyricsPanel(); mountLyricsAffordance(); } else { panelEl.style.transform = ''; panelEl.style.opacity = '1'; } };
     top.addEventListener('pointerdown', down);
     top.addEventListener('pointermove', move);
     top.addEventListener('pointerup', up);

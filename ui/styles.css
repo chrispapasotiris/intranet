@@ -850,3 +850,17 @@ html[data-world="visual"] #mfav { display: none; }
 
 .lyr-grip svg{width:16px;height:8px;fill:none;stroke:var(--tertiary);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .lyr-anim-3 .lyrics-panel{animation:none;opacity:1}
+
+.lyr-grip{width:84px;height:16px;margin:4px auto 0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tertiary) 22%,transparent);border:1px solid color-mix(in srgb,var(--tertiary) 55%,transparent);border-radius:8px;box-shadow:0 0 10px color-mix(in srgb,var(--tertiary) 40%,transparent);opacity:1}
+.lyr-grip svg{width:18px;height:9px;fill:none;stroke:var(--tertiary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lyr-top{padding-top:2px}
+.lyrics-header{padding-top:2px;margin-top:0}
+.lyrhandle{display:flex;align-items:center;gap:6px;margin:2px auto 0;padding:2px 14px;border-radius:6px;background:color-mix(in srgb,var(--tertiary) 18%,transparent);border:1px solid color-mix(in srgb,var(--tertiary) 50%,transparent);color:var(--tertiary);font-size:10px;letter-spacing:.14em;position:relative;overflow:hidden;cursor:pointer}
+.lyrhandle svg{fill:none;stroke:var(--tertiary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lyrhandle-bar{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--tertiary)}
+
+.lyrchip-thin{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:119}
+.lyrhandle{color:var(--tertiary)}
+
+.lyrics-panel{transition:transform .25s ease, opacity .2s ease}
+.lyrhandle span{letter-spacing:.16em;font-size:10px;text-transform:lowercase}

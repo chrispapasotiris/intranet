@@ -25,6 +25,12 @@ await H.store.upsert('items', mk('i1'));
 H.setWorld('music');
 H.playContext(H.store.live('items'), 0, false);
 H.setSel('now');
+
+import { afterEach } from 'node:test';
+afterEach(() => {
+  const HH = window.__intranet;
+  if (HH) { try { HH.closeLyrics(); } catch {} try { HH.resetLyrics(); } catch {} }
+});
 test('χωρίς στίχους: βελάκι εισαγωγής, ΚΑΝΕΝΑ πάνελ «δεν βρέθηκαν»', () => {
   const b = document.getElementById('lyr_affordance');
   assert.ok(b);

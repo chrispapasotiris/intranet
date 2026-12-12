@@ -227,7 +227,11 @@ export function staircaseClip(widths, w, h) {
 export function laserFrame3(g, w, h, t, color) {
   const N = 24;
   const S = 3 / (N + 2);
+  const BOLT = 0.22;
   const p = Math.max(0, Math.min(1, t));
+  const cx = w / 2, cy = h / 2;
+  const cosT = Math.cos(0.5);
+  const ceil = y => cy + (y - cy) * cosT;
   const widths = new Array(N).fill(0);
   const beams = [];
   for (let k = 0; k < 3; k++) {
@@ -236,19 +240,39 @@ export function laserFrame3(g, w, h, t, color) {
       const start = c * S + k * S / 3;
       const u = (p - start) / S;
       if (u >= 1) widths[b] = 1;
-      else if (u > 0) { widths[b] = u; beams.push({ b, u, y: (b + 0.5) * h / N, x: u * w }); }
+      else if (u > 0) {
+        const tail = Math.max(0, u - BOLT);
+        widths[b] = tail;
+        beams.push({ b, u, y: (b + 0.5) * h / N, x: u * w, tail: tail * w });
+      }
     }
   }
   g.clearRect(0, 0, w, h);
   const rgb = hexRgb(color);
   g.lineCap = 'round';
   const hb = h / N;
+  const detail = [];
   for (const bm of beams) {
-    const grad = g.createLinearGradient(0, bm.y, bm.x, bm.y);
-    grad.addColorStop(0, rgbaStr(rgb, 0));
-    grad.addColorStop(1, rgbaStr(rgb, 0.22));
-    g.fillStyle = grad; g.fillRect(0, bm.b * hb, bm.x, hb);
-    ionBeam(g, [0, bm.y], [bm.x, bm.y], rgb, t * 4000, bm.b, 0.8);
+    const yC = ceil(bm.y), yF = yC;
+    if (bm.tail > 0) {
+      const grad = g.createLinearGradient(0, bm.y, bm.tail, bm.y);
+      grad.addColorStop(0, rgbaStr(rgb, 0.05));
+      grad.addColorStop(1, rgbaStr(rgb, 0.20));
+      g.fillStyle = grad; g.fillRect(0, bm.b * hb, bm.tail, hb);
+    }
+    if (bm.u < 0.12) {
+      const f = 1 - bm.u / 0.12;
+      const mg = g.createRadialGradient(0, yF, 0, 0, yF, 30 * f + 4);
+      mg.addColorStop(0, 'rgba(255,255,255,' + (0.9 * f).toFixed(3) + ')');
+      mg.addColorStop(0.4, rgbaStr(rgb, 0.5 * f));
+      mg.addColorStop(1, rgbaStr(rgb, 0));
+      g.fillStyle = mg; g.beginPath(); g.arc(0, yF, 30 * f + 4, 0, Math.PI * 2); g.fill();
+    }
+    const bl = Math.min(1, bm.u / 0.1);
+    const ox = 0, oy = yF;
+    const hx = bm.x, hy = yC;
+    ionBeam(g, [ox + (hx - ox) * (1 - bl), oy + (hy - oy) * (1 - bl)], [hx, hy], rgb, t * 4000, bm.b, 0.8);
+    detail.push({ b: bm.b, u: bm.u, x: bm.x, tail: bm.tail, ox, oy, hx, hy });
   }
-  return { se: p, widths, beams: beams.length, clip: staircaseClip(widths, w, h), done: p >= 1 };
+  return { se: p, widths, beams: beams.length, beamsDetail: detail, clip: staircaseClip(widths, w, h), done: p >= 1 };
 }

@@ -15,8 +15,8 @@ const ctx = () => {
 };
 test('stagger 1/3: μία ακτίνα αρχικά, δύο στο 1/3+, τρεις σταθερά μετά', () => {
   const N = 24, S = 3 / (N + 2);
-  const a = laserFrame3(ctx(), 400, 600, S * 0.5, '#ff00ff');
-  const b = laserFrame3(ctx(), 400, 600, S * 0.5 + S / 3, '#ff00ff');
+  const a = laserFrame3(ctx(), 400, 600, S * 0.2, '#ff00ff');
+  const b = laserFrame3(ctx(), 400, 600, S * 0.5, '#ff00ff');
   const c = laserFrame3(ctx(), 400, 600, S * 1.2, '#ff00ff');
   assert.equal(a.beams, 1);
   assert.equal(b.beams, 2);
@@ -45,4 +45,8 @@ test('κάθε ακτίνα πυροδοτεί αριστερά→δεξιά μ�
   assert.ok(g.calls.strokes.some(s => s.w === 10));
   assert.ok(g.calls.strokes.some(s => s.w === 2.2 && s.style === '#ffffff'));
   assert.ok(g.calls.fills.length >= 3);
+  const r = laserFrame3(ctx(), 400, 600, 0.4, '#ff00ff');
+  assert.ok(r.beamsDetail.length === 3);
+  for (const bm of r.beamsDetail) assert.ok(bm.tail < bm.x);
+  for (const bm of r.beamsDetail) { assert.equal(bm.ox, 0); assert.equal(bm.oy, bm.hy); }
 });
