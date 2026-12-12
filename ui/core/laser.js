@@ -184,6 +184,16 @@ export function laserFrame2(g, w, h, t, color, surf) {
   if (surf) { surf.u2 = pe; surf.drawnEdges = pe >= 1 ? 8 : 0; }
   g.clearRect(0, 0, w, h);
   g.save();
+  g.beginPath();
+  inner.forEach((pt, i) => i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1]));
+  g.closePath();
+  g.fillStyle = '#060309'; g.globalAlpha = 1; g.fill();
+  g.clip();
+  g.globalAlpha = 0.05; g.strokeStyle = color; g.lineWidth = 1;
+  for (let y = 0; y < h; y += 4) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(w, y + 0.5); g.stroke(); }
+  g.restore();
+  g.globalAlpha = 1;
+  g.save();
   g.beginPath(); g.rect(0, 0, w, h); g.clip();
   g.lineCap = 'round';
   g.strokeStyle = color; g.lineWidth = 5; g.shadowColor = color; g.shadowBlur = 16; g.globalAlpha = 0.5;

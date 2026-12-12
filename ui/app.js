@@ -2228,6 +2228,7 @@ function mountLyricsPanel() {
   }
 }
 function mountLyricsAffordance() {
+  document.querySelectorAll('.lyraff').forEach(n => n.remove());
   const old = document.getElementById('lyr_affordance');
   if (old) old.remove();
   if (world !== 'music' || mSel !== 'now') return;

@@ -820,3 +820,6 @@ html[data-world="visual"] #mfav { display: none; }
 .lyr-anim-default .lyrics-panel{animation:none;opacity:1}
 
 .lyr-anim-2 .lyrics-panel{animation:none;opacity:1}
+
+.lyraff{outline:none}
+.lyraff.lyrtext,.lyraff.lyrtext.on{border-width:1px}

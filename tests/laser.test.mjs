@@ -29,8 +29,8 @@ test('οι ακτίνες στραμμένες πάνω αρχικά, κάτω �
   assert.equal(end.y, 600);
   const layers = x => x.calls.strokes.filter(s => s.w === 1).length;
   assert.ok(layers(a) < layers(b) && layers(b) < layers(c));
-  assert.ok(c.calls.strokes.some(s => s.style === '#ff00ff' && s.w === 9));
-  assert.ok(c.calls.strokes.some(s => s.style === '#ffffff' && s.w === 1.4));
+  assert.ok(c.calls.strokes.some(s => s.w === 10 && s.style.indexOf('rgba(255,0,255') === 0));
+  assert.ok(c.calls.strokes.some(s => s.style === '#ffffff' && s.w === 2.2));
   assert.ok(c.calls.grads >= 1 && c.calls.arcs >= 3);
   assert.equal(end.done, true);
 });

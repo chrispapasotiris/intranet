@@ -43,13 +43,13 @@ export function electricField(r, col, dur, env) {
       const lt = (t - f.born) / f.life;
       if (lt < 0 || lt > 1) continue;
       const env2 = lt < 0.2 ? lt / 0.2 : lt > 0.7 ? (1 - lt) / 0.3 : 1;
-      const flick = 0.6 + 0.4 * Math.abs(Math.sin(now / 70 + f.phase));
+      const flick = 0.6 + 0.4 * Math.abs(Math.sin(now / 110 + f.phase));
       const al = env2 * flick;
-      g.strokeStyle = col; g.globalAlpha = al * 0.55; g.lineWidth = 3; g.shadowColor = col; g.shadowBlur = 12;
+      g.strokeStyle = col; g.globalAlpha = al * 0.65; g.lineWidth = 4; g.shadowColor = col; g.shadowBlur = 18;
       g.beginPath(); f.pts.forEach((q, i) => i ? g.lineTo(q[0] + jit(), q[1] + jit()) : g.moveTo(q[0] + jit(), q[1] + jit())); g.stroke();
-      g.strokeStyle = '#ffffff'; g.globalAlpha = al * 0.9; g.lineWidth = 1.1; g.shadowBlur = 0; g.stroke();
+      g.strokeStyle = '#ffffff'; g.globalAlpha = al * 0.95; g.lineWidth = 1.6; g.shadowBlur = 0; g.stroke();
       for (const br of f.branches) {
-        g.strokeStyle = col; g.globalAlpha = al * 0.4; g.lineWidth = 1.6; g.shadowColor = col; g.shadowBlur = 8;
+        g.strokeStyle = col; g.globalAlpha = al * 0.55; g.lineWidth = 2; g.shadowColor = col; g.shadowBlur = 12;
         g.beginPath(); br.forEach((q, i) => i ? g.lineTo(q[0] + jit(), q[1] + jit()) : g.moveTo(q[0] + jit(), q[1] + jit())); g.stroke();
       }
     }

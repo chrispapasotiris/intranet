@@ -51,6 +51,7 @@ test('καμία επιφάνεια-υποκατάσταστο στον καμβ
   const g = ctx();
   laserFrame2(g, 400, 600, 0.5, '#ff00ff', s);
   assert.equal(s.ctx.calls.fills.length, 0);
+  assert.ok(g.calls.fills.some(f => f.style === '#060309'));
   const centerArcs = g.calls.arcs.filter(([x, y]) => Math.hypot(x - 200, y - 300) < 10);
   assert.ok(centerArcs.length <= 2 && centerArcs.every(a => a[2] <= 6));
 });
