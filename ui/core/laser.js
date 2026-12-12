@@ -85,19 +85,26 @@ export function laserFrame2(g, w, h, t, color, surf) {
   const p = Math.max(0, Math.min(1, (t - 0.18) / 0.72));
   const pe = p * p * (3 - 2 * p);
   const cx = w / 2, cy = h / 2;
+  const TILT = 0.32, F = 900;
+  const P3 = pt => {
+    const y = pt[1] - cy;
+    const z = y * Math.sin(TILT);
+    const sc = F / (F - z) * s;
+    return [cx + (pt[0] - cx) * sc, cy + y * Math.cos(TILT) * sc];
+  };
+  const A = [[0, 0], [w, 0], [w, h / 2], [w, h], [0, h], [0, h / 2]];
   const PHI = 1.9;
-  const RC = [[0, 0], [w, 0], [w, h], [0, h]];
-  const tips = u => {
-    const k = 1 - u;
-    const a = u * PHI;
-    const c = Math.cos(a), q = Math.sin(a);
-    return RC.map(pt => {
+  const hole = u => {
+    const k = 1 - u, a = u * PHI, c = Math.cos(a), q = Math.sin(a);
+    return A.map(pt => {
       const x = (pt[0] - cx) * k, y = (pt[1] - cy) * k;
-      return [cx + (x * c - y * q) * s, cy + (x * q + y * c) * s];
+      return P3([cx + x * c - y * q, cy + x * q + y * c]);
     });
   };
+  const piv = A.map(pt => P3([cx + (pt[0] - cx) * 1.3, cy + (pt[1] - cy) * 1.3]));
   const u0 = surf ? (surf.u2 || 0) : 0;
-  const outer = tips(u0), inner = tips(pe);
+  const inner = hole(pe);
+  const outer = u0 === 0 ? [[0, 0], [w, 0], [w, h], [0, h]] : hole(u0);
   if (surf && pe > u0) {
     const sg = surf.ctx;
     sg.save();
@@ -110,30 +117,35 @@ export function laserFrame2(g, w, h, t, color, surf) {
     sg.clip('evenodd');
     sg.globalAlpha = 0.08; sg.strokeStyle = color; sg.lineWidth = 1;
     for (let y = 0; y < h; y += 3) { sg.beginPath(); sg.moveTo(0, y + 0.5); sg.lineTo(w, y + 0.5); sg.stroke(); }
-    sg.restore();
-    sg.globalAlpha = 1;
-    surf.u2 = pe;
-    surf.drawnEdges = pe >= 1 ? 4 : 0;
+    sg.restore(); sg.globalAlpha = 1;
+    surf.u2 = pe; surf.drawnEdges = pe >= 1 ? 6 : 0;
   }
   g.clearRect(0, 0, w, h);
   if (surf) g.drawImage(surf.canvas, 0, 0, w, h);
   g.lineCap = 'round';
-  g.strokeStyle = color; g.lineWidth = 6; g.shadowColor = color; g.shadowBlur = 16; g.globalAlpha = 0.5;
+  g.strokeStyle = color; g.lineWidth = 5; g.shadowColor = color; g.shadowBlur = 16; g.globalAlpha = 0.5;
   g.beginPath(); inner.forEach((pt, i) => i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])); g.closePath(); g.stroke();
-  g.strokeStyle = '#ffffff'; g.lineWidth = 1.4; g.shadowBlur = 0; g.globalAlpha = 0.95;
+  g.strokeStyle = '#ffffff'; g.lineWidth = 1.3; g.shadowBlur = 0; g.globalAlpha = 0.95;
   g.beginPath(); inner.forEach((pt, i) => i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])); g.closePath(); g.stroke();
-  const ahead = tips(Math.min(1, pe + 0.1));
-  for (let q = 0; q < 4; q++) {
+  g.save();
+  g.beginPath(); g.rect(0, 0, w, h); g.clip();
+  for (let i = 0; i < 6; i++) {
+    const a = inner[i], b = inner[(i + 1) % 6];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
     g.strokeStyle = color; g.globalAlpha = 0.35; g.lineWidth = 8; g.shadowColor = color; g.shadowBlur = 18;
-    g.beginPath(); g.moveTo(inner[q][0], inner[q][1]); g.lineTo(ahead[q][0], ahead[q][1]); g.stroke();
+    g.beginPath(); g.moveTo(a[0] - dx * 3, a[1] - dy * 3); g.lineTo(b[0] + dx * 3, b[1] + dy * 3); g.stroke();
     g.globalAlpha = 0.92; g.lineWidth = 3; g.shadowBlur = 8;
-    g.beginPath(); g.moveTo(inner[q][0], inner[q][1]); g.lineTo(ahead[q][0], ahead[q][1]); g.stroke();
+    g.beginPath(); g.moveTo(a[0] - dx * 3, a[1] - dy * 3); g.lineTo(b[0] + dx * 3, b[1] + dy * 3); g.stroke();
     g.strokeStyle = '#ffffff'; g.globalAlpha = 1; g.lineWidth = 1.2; g.shadowBlur = 0;
-    g.beginPath(); g.moveTo(inner[q][0], inner[q][1]); g.lineTo(ahead[q][0], ahead[q][1]); g.stroke();
+    g.beginPath(); g.moveTo(a[0] - dx * 3, a[1] - dy * 3); g.lineTo(b[0] + dx * 3, b[1] + dy * 3); g.stroke();
+    g.strokeStyle = color; g.globalAlpha = 0.8; g.lineWidth = 2.5; g.shadowColor = color; g.shadowBlur = 10;
+    g.beginPath(); g.moveTo(piv[i][0], piv[i][1]); g.lineTo(a[0], a[1]); g.stroke();
+    g.shadowBlur = 0; g.globalAlpha = 1;
     g.fillStyle = '#ffffff'; g.shadowColor = color; g.shadowBlur = 12;
-    g.beginPath(); g.arc(inner[q][0], inner[q][1], 2.6, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(a[0], a[1], 2.4, 0, Math.PI * 2); g.fill();
     g.shadowBlur = 0;
   }
+  g.restore();
   g.globalAlpha = 1;
   const k = 1 - pe;
   return { se: pe, closed: pe >= 1, holeArea: k * k * w * h, done: t >= 1 };
