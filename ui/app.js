@@ -2150,6 +2150,13 @@ function closeLyrics(mode) {
 }
 const rAF = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn => setTimeout(fn, 16));
 const cAF = typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : (id => clearTimeout(id));
+function lyricsNow() {
+  try {
+    if (MUS_EL && typeof MUS_EL.currentTime === 'number') return MUS_EL.currentTime;
+    if (PS && typeof PS.positionMs === 'number') return PS.positionMs / 1000;
+  } catch {}
+  return 0;
+}
 function chipFmt(t) {
   const m = Math.floor(t / 60), ss = Math.floor(t % 60);
   return m + ':' + (ss < 10 ? '0' : '') + ss;
@@ -2221,12 +2228,11 @@ function mountLyricsChip() {
   b.style.color = '#fff';
   b.style.borderTop = '1px solid rgba(255,255,255,.28)';
   b.style.boxShadow = '0 -3px 14px rgba(' + tcH.join(',') + ',.45)';
-  b.style.overflow = 'hidden';
   const sp = b.querySelector('span');
   if (sp) { sp.style.letterSpacing = '.18em'; sp.style.fontSize = '10px'; sp.style.color = '#fff'; sp.style.textShadow = '0 1px 6px rgba(0,0,0,.45)'; }
   b.onclick = () => restoreLyrics();
   const upd = () => {
-    const t = (PS && typeof PS.time === 'number') ? PS.time : (((PS && PS.audio) ? PS.audio.currentTime : 0) || 0);
+    const t = lyricsNow();
     const dur = (PS && PS.duration) || (live.duration || 0);
     const bar = b.querySelector('.lyrhandle-bar');
     if (bar) bar.style.width = (dur ? Math.min(100, t / dur * 100) : 0).toFixed(1) + '%';
@@ -2270,6 +2276,7 @@ function mountLyricsPanel() {
   }
   if (!key) { if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; } if (old) old.remove(); lyrPanelKey = ''; mountLyricsChip(); return; }
   if (old && lyrPanelKey === key) return;
+  if (key === lyrPanelKey && old) return;
   if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; }
   if (old) old.remove();
   if (lyrLaserStop) { lyrLaserStop(); lyrLaserStop = null; }
@@ -2281,9 +2288,6 @@ function mountLyricsPanel() {
   d.className = 'lyr-anim-' + anim;
   d.innerHTML = html;
   if (anim !== 'default') d.insertAdjacentHTML('beforeend', '<div class="pj-stage"><canvas class="pj-canvas"></canvas>' + (anim === '1' ? '<div class="pj-lead"></div>' : '') + '</div>');
-  else if (anim === 'radar') d.insertAdjacentHTML('beforeend', '<div class="lyr-beam"></div>');
-  else if (anim === 'corners') d.insertAdjacentHTML('beforeend', '<span class="lyr-corner tl"></span><span class="lyr-corner tr"></span><span class="lyr-corner bl"></span><span class="lyr-corner br"></span>');
-  d.insertAdjacentHTML('beforeend', '<span class="lyr-bracket tl"></span><span class="lyr-bracket tr"></span><span class="lyr-bracket bl"></span><span class="lyr-bracket br"></span>');
   document.body.appendChild(d);
   const hull = d.querySelector('.lyr-hull');
   const panelEl = d.querySelector('.lyrics-panel');
@@ -2302,9 +2306,8 @@ function mountLyricsPanel() {
     contentEl.addEventListener('scroll', () => { lastUserScroll = Date.now(); }, { passive: true });
     const seek = tm => {
       try {
-        if (PS && typeof PS.seek === 'function') PS.seek(tm);
-        else if (PS && PS.audio) PS.audio.currentTime = tm;
-        else { const a = document.querySelector('audio'); if (a) a.currentTime = tm; }
+        if (MUS_EL) MUS_EL.currentTime = tm;
+        else if (typeof musSeek === 'function') musSeek(tm * 1000);
       } catch {}
     };
     panelEl.addEventListener('click', e => {
@@ -2314,7 +2317,7 @@ function mountLyricsPanel() {
     const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const tick = () => {
       if (!alive) return;
-      const t = (PS && typeof PS.time === 'number') ? PS.time : (((PS && PS.audio) ? PS.audio.currentTime : 0) || (document.querySelector('audio') || {}).currentTime || 0);
+      const t = lyricsNow();
       const idx = syncLyricsTo(panelEl, t, { lastIdx, smooth: !reduced, scroll: Date.now() - lastUserScroll > 4000 });
       if (idx >= 0) lastIdx = idx;
       raf = rAF(tick);
@@ -2443,7 +2446,6 @@ function mountLyricsAffordance() {
   host.appendChild(b);
 }
 function navigateBack() {
-  if (sel.mode) selExit();
   if (sel.mode) { selExit(); return true; }
   if (viewer) { viewer = null; render(); return true; }
   if (catPanel) { catPanel = false; render(); return true; }

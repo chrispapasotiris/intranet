@@ -29,3 +29,18 @@ test('manifest: μόνιμο portrait', () => {
   const m = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
   assert.ok(m.includes('android:screenOrientation="portrait"'));
 });
+
+test('Y4: placeholder μπαίνει ακόμα κι αν ο host έχει άλλα svg (καρδούλα)', () => {
+  const dom = new JSDOM('<div id="np_cover"><img src="/x.jpg"><button><svg class="heart"></svg></button></div>');
+  const doc = dom.window.document;
+  const img = doc.querySelector('img');
+  placeCoverPlaceholder(img, '<svg class="note"></svg>');
+  assert.ok(doc.querySelector('svg.note'));
+  placeCoverPlaceholder(img, '<svg class="note"></svg>');
+  assert.equal(doc.querySelectorAll('svg.note').length, 1);
+});
+test('Y2: το handle δεν έχει overflow:hidden που κόβει το safe cushion', () => {
+  const src = readFileSync('ui/app.js', 'utf8');
+  assert.ok(src.includes("inset:-12px -10px") || readFileSync('ui/styles.css', 'utf8').includes('inset:-12px -10px'));
+  assert.equal(src.includes("b.style.overflow = 'hidden'"), false);
+});

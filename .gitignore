@@ -8,3 +8,4 @@ android/app/src/main/assets/public/
 setup.sh
 release.keystore
 dist/
+rust/intranet-core/target/

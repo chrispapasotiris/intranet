@@ -22,5 +22,7 @@ export function placeCoverPlaceholder(img, html) {
   const holder = img.parentElement;
   if (holder === null) return;
   img.remove();
-  if (holder.querySelector('.covph') === null && holder.querySelector('svg') === null) holder.insertAdjacentHTML('beforeend', html || COVER_PH);
+  if (holder.dataset.covph === '1') return;
+  holder.dataset.covph = '1';
+  holder.insertAdjacentHTML('beforeend', html || COVER_PH);
 }

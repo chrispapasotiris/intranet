@@ -679,105 +679,31 @@ html[data-world="visual"] #mfav { display: none; }
 #lyrics_panel_container{position:fixed;inset:0;pointer-events:none;z-index:90}
 #lyrics_panel_container .lyrics-panel{pointer-events:auto}
 #lyr_anim{margin-left:auto;background:var(--bg,#10141a);color:var(--text,#f2ecf7);border:1px solid color-mix(in srgb, var(--tertiary) 50%, transparent);border-radius:6px;font-size:11px;padding:3px 6px}
-.lyr-beam{position:absolute;left:0;right:0;top:0;height:2px;background:var(--tertiary);box-shadow:0 0 14px var(--tertiary);animation:lyrBeam .7s ease-out forwards;pointer-events:none}
-.lyr-anim-projector .lyrics-panel{animation:lyrReveal .7s ease-out}
-.lyr-anim-center .lyrics-panel{animation:lyrCenter .7s ease-out}
-.lyr-anim-radar .lyr-beam{inset:0;height:auto;background:conic-gradient(from 0deg, transparent 0 70%, color-mix(in srgb, var(--tertiary) 30%, transparent) 88%, transparent 100%);animation:lyrRadar .7s linear forwards}
-.lyr-corner{position:absolute;width:20px;height:20px;border:2px solid var(--tertiary);animation:lyrCorner .6s ease-out;pointer-events:none}
-.lyr-corner.tl{top:8px;left:8px;border-right:0;border-bottom:0}
-.lyr-corner.tr{top:8px;right:8px;border-left:0;border-bottom:0}
-.lyr-corner.bl{bottom:8px;left:8px;border-right:0;border-top:0}
-.lyr-corner.br{bottom:8px;right:8px;border-left:0;border-top:0}
-@keyframes lyrReveal{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
-@keyframes lyrBeam{0%{top:0;opacity:1}100%{top:100%;opacity:0}}
-@keyframes lyrCenter{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(120% at 50% 50%)}}
-@keyframes lyrRadar{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-@keyframes lyrCorner{from{opacity:0;transform:rotate(-90deg) scale(.6)}to{opacity:1;transform:rotate(0deg) scale(1)}}
 
 /* Κυριολεκτικός προβολέας: φακός στο κέντρο → ακτίνες αριστερά/δεξιά → σάρωση πάνω→κάτω → πλαίσιο */
-.pj-lens{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--tertiary);box-shadow:0 0 18px var(--tertiary),0 0 42px var(--tertiary);animation:pjLens .3s ease-out forwards,pjFade .3s .95s forwards}
-.pj-beam-l,.pj-beam-r{position:absolute;top:50%;height:2px;width:0;background:var(--tertiary);box-shadow:0 0 12px var(--tertiary);animation:pjSpread .3s .1s ease-out forwards,pjFade .3s .95s forwards}
-.pj-beam-l{right:50%;background:linear-gradient(to left,var(--tertiary),transparent)}
-.pj-beam-r{left:50%;background:linear-gradient(to right,var(--tertiary),transparent)}
-.pj-top,.pj-bottom{position:absolute;left:8px;right:8px;height:2px;background:var(--tertiary);box-shadow:0 0 10px var(--tertiary);transform:scaleX(0);animation:pjEdge .3s .35s ease-out forwards,pjFade .4s 1.1s forwards}
-.pj-top{top:8px}
-.pj-bottom{bottom:8px;animation-delay:.8s,1.1s}
-.pj-scan-l,.pj-scan-r{position:absolute;top:8px;width:2px;height:0;background:var(--tertiary);box-shadow:0 0 12px var(--tertiary);animation:pjScan .45s .4s ease-in forwards,pjFade .4s 1.1s forwards}
-.pj-scan-l{left:8px}
-.pj-scan-r{right:8px}
-.lyr-anim-projector .lyrics-panel{opacity:0;animation:lyrPanelIn .35s .85s ease-out forwards}
 .lyrics-content{position:relative}
 .lyrics-content::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.045) 0 1px,transparent 1px 3px);pointer-events:none}
-@keyframes pjLens{0%{transform:scale(0);opacity:0}45%{transform:scale(1.7);opacity:1}100%{transform:scale(1);opacity:.95}}
-@keyframes pjSpread{from{width:0}to{width:50%}}
-@keyframes pjEdge{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes pjScan{from{height:0}to{height:calc(100% - 16px)}}
-@keyframes pjFade{to{opacity:0}}
-@keyframes lyrPanelIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
 /* Σκηνή 3D βάθους: οι ακτίνες έρχονται από μέσα προς τα έξω */
 #lyrics_panel_container{perspective:900px;perspective-origin:50% 45%}
 .pj-stage{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none}
-.pj-lens{position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 16px var(--tertiary),0 0 46px var(--tertiary),0 0 90px color-mix(in srgb,var(--tertiary) 60%,transparent);animation:pjLens3 .4s ease-out forwards,pjFade .3s 1s forwards}
-.pj-beam-l,.pj-beam-r{position:absolute;top:50%;height:2px;width:0;box-shadow:0 0 12px var(--tertiary);animation:pjBeam .35s .1s ease-out forwards,pjFade .3s 1s forwards}
-.pj-beam-l{right:50%;background:linear-gradient(to left,#fff,var(--tertiary) 40%,transparent)}
-.pj-beam-r{left:50%;background:linear-gradient(to right,#fff,var(--tertiary) 40%,transparent)}
-.pj-top,.pj-bottom{position:absolute;left:10px;right:10px;height:2px;background:linear-gradient(to right,transparent,var(--tertiary) 20%,#fff 50%,var(--tertiary) 80%,transparent);box-shadow:0 0 10px var(--tertiary);transform:scaleX(0);animation:pjEdge3 .3s .35s ease-out forwards,pjFade .4s 1.2s forwards}
-.pj-top{top:10px}
-.pj-bottom{bottom:10px;animation-delay:.8s,1.2s}
-.pj-scan-l,.pj-scan-r{position:absolute;top:10px;width:2px;height:0;background:linear-gradient(to bottom,#fff,var(--tertiary));box-shadow:0 0 12px var(--tertiary);animation:pjScan3 .45s .45s ease-in forwards,pjFade .4s 1.2s forwards}
-.pj-scan-l{left:10px}
-.pj-scan-r{right:10px}
-.pj-scan-l::after,.pj-scan-r::after{content:'';position:absolute;left:-3px;bottom:-4px;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 12px var(--tertiary)}
-.lyr-anim-projector .lyrics-panel{opacity:0;animation:lyrPanel3 .35s .9s ease-out forwards}
-.lyr-bracket{position:absolute;width:16px;height:16px;border:2px solid color-mix(in srgb,var(--tertiary) 80%,#fff 20%);z-index:101;pointer-events:none;opacity:0;animation:pjFadeIn .3s 1s forwards}
-.lyr-bracket.tl{left:6px;bottom:calc(62vh + 6px);border-right:0;border-bottom:0}
-.lyr-bracket.tr{right:6px;bottom:calc(62vh + 6px);border-left:0;border-bottom:0}
-.lyr-bracket.bl{left:6px;bottom:6px;border-right:0;border-top:0}
-.lyr-bracket.br{right:6px;bottom:6px;border-left:0;border-top:0}
-@keyframes pjLens3{0%{transform:translate(-50%,-50%) translateZ(-800px) scale(.15);opacity:0}35%{opacity:1}100%{transform:translate(-50%,-50%) translateZ(0) scale(1);opacity:1}}
-@keyframes pjBeam{0%{width:0;transform:translateZ(-800px);opacity:0}30%{opacity:1}100%{width:50%;transform:translateZ(0);opacity:.95}}
-@keyframes pjEdge3{0%{transform:scaleX(0) translateZ(-300px)}100%{transform:scaleX(1) translateZ(0)}}
-@keyframes pjScan3{0%{height:0;transform:translateZ(-200px)}100%{height:calc(100% - 20px);transform:translateZ(0)}}
-@keyframes lyrPanel3{0%{opacity:0;transform:translateZ(-260px)}100%{opacity:1;transform:translateZ(0)}}
-@keyframes pjFadeIn{to{opacity:1}}
 
 /* Η σκηνή των ακτίνων ταυτίζεται με το ορθογώνιο του πλαισίου στίχων */
 .lyrics-panel{height:62vh;max-height:62vh}
 #lyrics_panel_container{z-index:120}
 .pj-stage{position:absolute;left:10px;right:10px;bottom:10px;top:auto;height:62vh;transform-style:preserve-3d;pointer-events:none}
-.pj-top{top:0;left:0;right:0}
-.pj-bottom{bottom:0;left:0;right:0}
-.pj-scan-l,.pj-scan-r{top:0}
-.pj-scan-l{left:0}
-.pj-scan-r{right:0}
-@keyframes pjScan3{0%{height:0;transform:translateZ(-200px)}100%{height:100%;transform:translateZ(0)}}
 
 /* Πραγματικές ακτίνες λέιζερ: σωλήνας καναλιού + λευκό νήμα + bloom, σχεδιάζονται ζωντανά */
-.pj-beam-l,.pj-beam-r,.pj-scan-l,.pj-scan-r,.pj-top,.pj-bottom{display:none}
-.pj-svg{position:absolute;inset:0;width:100%;height:100%;color:var(--tertiary);overflow:visible}
-.pj-svg line{stroke-dasharray:1;stroke-dashoffset:1;animation:laserDraw .3s ease-out forwards,laserOut .45s 1.45s forwards}
-.pj-svg .g-glow line{stroke:currentColor;stroke-width:8;opacity:.42}
-.pj-svg .g-tube line{stroke:currentColor;stroke-width:3}
-.pj-svg .g-core line{stroke:#fff;stroke-width:1.2}
-.lz-hl,.lz-hr{animation-delay:.10s,1.45s;animation-duration:.30s,.45s}
-.lz-tl,.lz-tr{animation-delay:.38s,1.45s;animation-duration:.24s,.45s}
-.lz-vl,.lz-vr{animation-delay:.50s,1.45s;animation-duration:.48s,.45s}
-.lz-b{animation-delay:.88s,1.45s;animation-duration:.24s,.45s}
 @keyframes laserDraw{to{stroke-dashoffset:0}}
 @keyframes laserOut{to{opacity:0}}
 
-.pj-svg,.pj-lens{display:none}
 .pj-canvas{position:absolute;inset:0;width:100%;height:100%}
 .pj-canvas.pj-done{opacity:0;transition:opacity .45s ease}
-.lyr-anim-projector .lyrics-panel{animation-delay:1.1s}
 
 /* Tech/energy πλαίσιο στη φούξια του music mode */
 .lyrics-panel{border:1px solid var(--tertiary);box-shadow:0 0 0 1px color-mix(in srgb,var(--tertiary) 35%,transparent),0 0 28px color-mix(in srgb,var(--tertiary) 45%,transparent),inset 0 0 60px color-mix(in srgb,var(--tertiary) 10%,transparent);background:#0a0b0f;background-image:repeating-linear-gradient(0deg,color-mix(in srgb,var(--tertiary) 8%,transparent) 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,color-mix(in srgb,var(--tertiary) 5%,transparent) 0 1px,transparent 1px 28px),radial-gradient(ellipse at top,rgba(180,80,180,0.08) 0%,transparent 60%)}
-.lyr-anim-projector .lyrics-panel{opacity:1}
 .lyrics-title{color:var(--tertiary);text-shadow:0 0 10px var(--tertiary)}
 .lyrics-line.active{color:var(--tertiary);text-shadow:0 0 12px var(--tertiary)}
-.lyr-bracket{border-color:var(--tertiary);box-shadow:0 0 10px color-mix(in srgb,var(--tertiary) 60%,transparent)}
 .pj-lead{position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(to right,transparent,var(--tertiary) 15%,#fff 50%,var(--tertiary) 85%,transparent);box-shadow:0 0 16px var(--tertiary);pointer-events:none}
 .pj-lead.pj-done{opacity:0;transition:opacity .4s ease}
 
@@ -798,14 +724,10 @@ html[data-world="visual"] #mfav { display: none; }
 .lyrics-content::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--tertiary) 70%,#000 30%);border-radius:3px;box-shadow:0 0 6px var(--tertiary)}
 .lyrics-line{padding-left:10px;border-left:2px solid transparent}
 .lyrics-line.active{border-left-color:var(--tertiary);background:linear-gradient(90deg,color-mix(in srgb,var(--tertiary) 14%,transparent),transparent 60%)}
-.lyr-bracket{width:22px;height:22px;border-width:3px;box-shadow:0 0 12px color-mix(in srgb,var(--tertiary) 70%,transparent)}
 
-.lyrics-panel.lyr-reveal{animation:lyrRevealRows 1.25s cubic-bezier(.35,0,.25,1) 0s 1 normal none}
-@keyframes lyrRevealRows{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 
 .lyr-hull{clip-path:none;border-radius:10px}
 .lyrics-panel{border-radius:12px}
-.lyrics-panel.lyr-reveal{animation:lyrRevealRows 1.25s cubic-bezier(.35,0,.25,1) 0s 1 normal forwards}
 .lyr-top{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .lyr-top:active{cursor:grabbing}
 .lyr-grip{width:76px;height:14px;border-radius:7px;margin:6px auto 2px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tertiary) 16%,transparent);box-shadow:0 0 8px color-mix(in srgb,var(--tertiary) 35%,transparent);cursor:pointer}
@@ -813,8 +735,6 @@ html[data-world="visual"] #mfav { display: none; }
 
 .lyraff{top:6px;left:6px;right:auto;bottom:auto}
 .lyraff.lyrtext.on{border:1px solid var(--tertiary);box-shadow:0 0 10px color-mix(in srgb,var(--tertiary) 60%,transparent)}
-.lyrics-panel.lyr-reveal{animation:none}
-.lyr-anim-projector .lyrics-panel,.lyr-anim-0 .lyrics-panel,.lyr-anim-1 .lyrics-panel{animation:none;opacity:1}
 .fx-canvas{pointer-events:none}
 
 .lyr-anim-default .lyrics-panel{animation:none;opacity:1}
@@ -835,18 +755,6 @@ html[data-world="visual"] #mfav { display: none; }
 .lyrics-line{font-family:'Literata',Georgia,'Times New Roman',serif;font-size:17px;line-height:1.62;letter-spacing:.005em}
 .lyrics-line.active{font-weight:600}
 
-.lyr-min{background:none;border:0;color:var(--tertiary);font-size:18px;line-height:1;padding:2px 8px;cursor:pointer}
-.lyrchip{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:119;display:flex;align-items:center;gap:8px;max-width:72vw;padding:8px 12px;border-radius:999px;background:rgba(25,29,33,.92);border:1px solid var(--tertiary);box-shadow:0 0 12px color-mix(in srgb,var(--tertiary) 45%,transparent);color:var(--text);cursor:pointer}
-.lyrchip-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:38vw;font-size:12px}
-.lyrchip-time{font-size:11px;color:var(--tertiary);font-variant-numeric:tabular-nums}
-.lyrchip-bar{width:56px;height:3px;border-radius:2px;background:color-mix(in srgb,var(--text) 18%,transparent);overflow:hidden;flex:none}
-.lyrchip-bar i{display:block;height:100%;width:0;background:var(--tertiary)}
-.lyrchip-eq{display:flex;gap:2px;align-items:flex-end;height:12px;flex:none}
-.lyrchip-eq i{width:3px;background:var(--tertiary);border-radius:1px;animation:lyreq 1s ease-in-out infinite}
-.lyrchip-eq i:nth-child(2){animation-delay:.2s}
-.lyrchip-eq i:nth-child(3){animation-delay:.4s}
-.lyrchip.paused .lyrchip-eq i{animation-play-state:paused;height:4px}
-@keyframes lyreq{0%,100%{height:4px}50%{height:12px}}
 
 .lyr-grip svg{width:16px;height:8px;fill:none;stroke:var(--tertiary);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .lyr-anim-3 .lyrics-panel{animation:none;opacity:1}
@@ -859,7 +767,6 @@ html[data-world="visual"] #mfav { display: none; }
 .lyrhandle svg{fill:none;stroke:var(--tertiary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .lyrhandle-bar{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--tertiary)}
 
-.lyrchip-thin{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:119}
 .lyrhandle{color:var(--tertiary)}
 
 .lyrics-panel{transition:transform .25s ease, opacity .2s ease}
@@ -868,7 +775,6 @@ html[data-world="visual"] #mfav { display: none; }
 .lyrhandle{border-radius:0;border-left:0;border-right:0;padding:3px 0;background:color-mix(in srgb,var(--surface,#191d21) 88%,transparent);border-top:1px solid color-mix(in srgb,var(--tertiary) 55%,transparent);border-bottom:1px solid color-mix(in srgb,var(--tertiary) 35%,transparent);justify-content:center;box-shadow:0 -2px 10px color-mix(in srgb,var(--tertiary) 22%,transparent)}
 .lyrhandle::before,.lyr-grip::before{content:'';position:absolute;inset:-12px -10px;background:transparent;pointer-events:auto}
 .lyr-grip{position:relative}
-.lyrchip-thin{bottom:calc(10px + env(safe-area-inset-bottom))}
 
 .lyrhandle{border-radius:14px 14px 0 0;border:0;background:linear-gradient(100deg,color-mix(in srgb,var(--tertiary) 86%,#8a2be2),color-mix(in srgb,var(--tertiary) 58%,#5a2ea6));color:#fff;box-shadow:0 -3px 14px color-mix(in srgb,var(--tertiary) 45%,transparent);text-shadow:0 1px 6px color-mix(in srgb,#000 45%,transparent)}
 .lyrhandle span{color:#fff}
