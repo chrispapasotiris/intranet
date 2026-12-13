@@ -1,3 +1,4 @@
+import { buildBridgeSnapshot, reportPatch } from './core/bridge.js';
 import { parseLRC, lyricsViewHTML, readLyricsAuto, saveLyricsUnified, syncLyricsTo } from './lyrics.js';
 import { mountLaser } from './core/laser.js';
 import { electricField } from './core/fx.js';
@@ -273,6 +274,42 @@ function restoreUi() {
 function exitSelectionMode() {
   if (sel.mode) selExit();
 }
+let bridgeTimer = null;
+function syncBridgeSnapshot() {
+  if (bridgeTimer) clearTimeout(bridgeTimer);
+  bridgeTimer = setTimeout(() => {
+    bridgeTimer = null;
+    const F = P() && P().Filesystem;
+    if (F === null || F === undefined) return;
+    if (prefs.bridgeProvider !== true) {
+      F.deleteFile({ path: 'bridge/snapshot.json', directory: 'DATA' }).catch(() => {});
+      return;
+    }
+    try {
+      const snap = buildBridgeSnapshot(store.data, '1.3.1');
+      F.writeFile({ path: 'bridge/snapshot.json', data: JSON.stringify(snap),
+        directory: 'DATA', recursive: true, encoding: 'utf8' }).catch(() => {});
+    } catch {}
+  }, 400);
+}
+async function ingestBridgeReports() {
+  const F = P() && P().Filesystem;
+  if (F === null || F === undefined || prefs.bridgeProvider !== true) return;
+  try {
+    const r = await F.readFile({ path: 'bridge/reports.jsonl', directory: 'DATA', encoding: 'utf8' });
+    const lines = String(r.data || '').split('\n').filter(Boolean);
+    for (const ln of lines) {
+      let rep = null;
+      try { rep = JSON.parse(ln); } catch { continue; }
+      const it = store.live('items').find(x => x.id === rep.id);
+      if (it === undefined) continue;
+      Object.assign(it, reportPatch(it, rep));
+      await store.upsert('items', it);
+    }
+    await F.deleteFile({ path: 'bridge/reports.jsonl', directory: 'DATA' }).catch(() => {});
+    if (lines.length) render();
+  } catch {}
+}
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
   feedIO = activeIO = mo = spaceIO = null;
@@ -340,6 +377,7 @@ function render() {
     (world === 'music' ? cabinet('tax', 'Είδη & Γλώσσες', taxCabinetHTML()) + cabinet('mset', 'Ρυθμίσεις μουσικής', musicSettingsHTML()) + cabinet('mfix', 'Τακτοποίηση καλλιτεχνών', mergeHTML()) + cabinet('mexp', 'Εξαγωγή ήχων πίσω', exportAudioHTML()) : '') +
     cabinet('bridge', 'Σύνδεση με ρυθμό',
       '<label class="check"><input type="checkbox" id="br_en"' + (prefs.bridge && prefs.bridge.enabled ? ' checked' : '') + '> Ενεργή σύνδεση</label>' +
+      '<label class="check"><input type="checkbox" id="br_provider"' + (prefs.bridgeProvider ? ' checked' : '') + '> Γέφυρα v2 — ροή σε ρυθμό (χωρίς αντίγραφα)</label>' +
       '<div class="row"><span class="muted">Πηγή</span><select id="br_src">' +
       '<option value="favorites">Αγαπημένα</option>' +
       store.live('categories').map(c => '<option value="category:' + c.id + '">Κατηγορία: ' + esc(c.name) + '</option>').join('') +
@@ -421,6 +459,7 @@ function render() {
   if (oroot) oroot.insertAdjacentHTML('beforeend', selFooterHTML());
   mountLyricsAffordance();
   mountLyricsPanel();
+  syncBridgeSnapshot();
 }
 
 const VISUAL_CABS = ['add', 'cats', 'later', 'prefs'];
@@ -832,6 +871,7 @@ function wire() {
   const bs = document.getElementById('br_src');
   if (bs) bs.value = (prefs.bridge || {}).sourceVal || 'favorites';
   on('br_en', 'onchange', e => { prefs = savePrefs({ bridge: { ...(prefs.bridge || {}), enabled: e.target.checked } }); runShareExport(); });
+  on('br_provider', 'onchange', e => { prefs = savePrefs({ bridgeProvider: e.target.checked }); syncBridgeSnapshot(); if (e.target.checked) ingestBridgeReports(); });
   on('br_src', 'onchange', e => { prefs = savePrefs({ bridge: { ...(prefs.bridge || {}), sourceVal: e.target.value } }); runShareExport(); });
   on('br_pick', 'onclick', async () => {
     const E = P()?.Exporter;
@@ -2802,6 +2842,7 @@ document.addEventListener('visibilitychange', () => {
     } catch {}
   }
 });
+document.addEventListener('visibilitychange', () => { if (document.hidden === false) ingestBridgeReports(); });
 window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, MUS_EL, PS, Q: () => Q, setWorld: v => { world = v; render(); }, setSel: v => { mSel = v; render(); },
   setViewer: v => { viewer = v; render(); },
   navigateBack, uiState: () => ({ world, mSel, viewer, drawerOpen, selMode: sel.mode }),
