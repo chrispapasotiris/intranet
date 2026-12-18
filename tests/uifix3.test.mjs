@@ -59,3 +59,9 @@ test('το κουμπί θέματος έφυγε από το topbar μαζί μ
 test('οι καρτέλες Είδη και Γλώσσες επαναφέρονται μετά από reload', () => {
   assert.ok(app.includes("['artists', 'albums', 'playlists', 'genres', 'langs']"));
 });
+
+test('η καρτέλα Άλμπουμ εμφανίζεται μόνο όταν υπάρχουν πραγματικά album', () => {
+  assert.ok(app.includes("const realAlbums = repo.albums.filter(a => a.name !== 'Χωρίς άλμπουμ');"));
+  assert.ok(app.includes("if (mTab === 'albums' && realAlbums.length === 0) mTab = 'artists';"));
+  assert.ok(app.includes("(realAlbums.length ? '<button class=\"stab'"));
+});

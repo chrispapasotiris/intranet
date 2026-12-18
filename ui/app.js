@@ -2129,6 +2129,8 @@ function musicSettingsHTML() {
 function musicWorld() {
   if (mSel === 'now') return musicScreen();
   const repo = buildMusicRepo(store.data);
+  const realAlbums = repo.albums.filter(a => a.name !== 'Χωρίς άλμπουμ');
+  if (mTab === 'albums' && realAlbums.length === 0) mTab = 'artists';
   if (mSel) {
     const list = mSel.startsWith('genre:') ? tracksForTaxon(store.data, 'genre', mSel.slice(6)) : mSel.startsWith('lang:') ? tracksForTaxon(store.data, 'lang', mSel.slice(5)) : musicList(store.data, mSel);
     return '<main><div class="music">' +
@@ -2149,7 +2151,7 @@ function musicWorld() {
     '<div class="mrepohead">Αποθετήριο</div>' +
     '<div class="spacetabs">' +
     '<button class="stab' + (mTab === 'artists' ? ' on' : '') + '" data-mtab="artists">Καλλιτέχνες</button>' +
-    '<button class="stab' + (mTab === 'albums' ? ' on' : '') + '" data-mtab="albums">Άλμπουμ</button>' +
+    (realAlbums.length ? '<button class="stab' + (mTab === 'albums' ? ' on' : '') + '" data-mtab="albums">Άλμπουμ</button>' : '') +
     '<button class="stab' + (mTab === 'playlists' ? ' on' : '') + '" data-mtab="playlists">Playlists</button>' +
     '<button class="stab' + (mTab === 'genres' ? ' on' : '') + '" data-mtab="genres">Είδη</button>' +
     '<button class="stab' + (mTab === 'langs' ? ' on' : '') + '" data-mtab="langs">Γλώσσες</button>' +
