@@ -65,3 +65,15 @@ test('η καρτέλα Άλμπουμ εμφανίζεται μόνο όταν 
   assert.ok(app.includes("if (mTab === 'albums' && realAlbums.length === 0) mTab = 'artists';"));
   assert.ok(app.includes("(realAlbums.length ? '<button class=\"stab'"));
 });
+
+test('η Σύνδεση σέβεται τον τύπο που φαίνεται στην οθόνη', () => {
+  assert.ok(app.includes("const kindEl = document.getElementById('sel_kind');"));
+  assert.ok(app.includes("? kindEl.value : sel.kind;"));
+  assert.ok(app.includes("closest('#sel_kind')"));
+  assert.equal(app.includes('  const kind = sel.kind;\n'), false);
+});
+test('το κενό λέει την αλήθεια ανά καρτέλα', () => {
+  assert.ok(app.includes('Δεν υπάρχουν είδη.'));
+  assert.ok(app.includes('Δεν υπάρχουν γλώσσες.'));
+  assert.ok(app.includes("mTab === 'genres' ? 'Δεν υπάρχουν είδη."));
+});

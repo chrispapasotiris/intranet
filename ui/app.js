@@ -2157,11 +2157,18 @@ function musicWorld() {
     '<button class="stab' + (mTab === 'langs' ? ' on' : '') + '" data-mtab="langs">Γλώσσες</button>' +
     '</div>' +
     '<div class="row"><button class="btn small" data-mopen="all">Όλα (' + repo.all + ')</button></div>' +
-    selBannerHTML() + selBarHTML() + '<div class="queue mlist">' + (rows.join('') || '<p class="muted empty2">Κενό μουσικό αποθετήριο. Εισαγωγή ήχων από το συρτάρι.</p>') + '</div></div></main>';
+    selBannerHTML() + selBarHTML() + '<div class="queue mlist">' + (rows.join('') || '<p class="muted empty2">' + (mTab === 'genres' ? 'Δεν υπάρχουν είδη. Φτιάξε τα στο συρτάρι «Είδη & Γλώσσες» ή από τη μπάρα Σύνδεση με τύπο «Είδος».' : mTab === 'langs' ? 'Δεν υπάρχουν γλώσσες. Φτιάξε τες στο συρτάρι «Είδη & Γλώσσες».' : 'Κενό μουσικό αποθετήριο. Εισαγωγή ήχων από το συρτάρι.') + '</p>') + '</div></div></main>';
 }
 document.addEventListener('click', e => {
   const w = e.target.closest('[data-world]');
   if (w) switchWorld(w.dataset.world);
+});
+document.addEventListener('change', e => {
+  const k = e.target && e.target.closest ? e.target.closest('#sel_kind') : null;
+  if (k === null) return;
+  sel.kind = k.value === 'lang' ? 'lang' : 'genre';
+  const t = document.getElementById('sel_taxon');
+  if (t !== null) t.innerHTML = taxonomies(store.data, sel.kind).map(x => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join('');
 });
 function shuffleArr(a) { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; }
 function allAudio() { return store.live('items').filter(i => i.kind === 'audio' && i.filePath); }
@@ -2630,7 +2637,9 @@ function scopedSelKeys() {
 function selEnter(mode, keys) { sel.mode = mode; sel.ids = new Set(keys); render(); }
 function selExit() { sel.mode = null; sel.ids = new Set(); render(); }
 async function selApply() {
-  const kind = sel.kind;
+  const kindEl = document.getElementById('sel_kind');
+  const kind = (kindEl && ['genre', 'lang'].includes(kindEl.value)) ? kindEl.value : sel.kind;
+  sel.kind = kind;
   let id = (document.getElementById('sel_taxon') || {}).value || '';
   const newName = ((document.getElementById('sel_newname') || {}).value || '').trim();
   if (newName) { const t = createTaxon(newName, kind); await store.upsert('categories', t); id = t.id; }
