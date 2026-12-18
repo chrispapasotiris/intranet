@@ -50,3 +50,12 @@ test('θέμα: ανά κόσμο, default σύστημα, χωρίς κοινό
   assert.equal(app.includes('στους δύο κόσμους'), false);
   assert.ok(css.includes('.dseg{margin-inline:auto;width:100%;max-width:360px;'));
 });
+
+test('το κουμπί θέματος έφυγε από το topbar μαζί με το wiring', () => {
+  assert.equal(app.includes('id="themebtn"'), false);
+  assert.equal(app.includes("on('themebtn'"), false);
+  assert.equal(app.includes('savePrefs({ theme:'), false);
+});
+test('οι καρτέλες Είδη και Γλώσσες επαναφέρονται μετά από reload', () => {
+  assert.ok(app.includes("['artists', 'albums', 'playlists', 'genres', 'langs']"));
+});

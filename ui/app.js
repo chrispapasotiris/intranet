@@ -287,8 +287,6 @@ const ICON_FS = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M2
 const ICON_SHARE = '<svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/></svg>';
 const ICON_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
 const ICON_BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
-const ICON_SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/></svg>';
-const ICON_MOON = '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
 const ICON_BOOKMARK = '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
 const ICON_NOTE = '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4"/></svg>';
 const ICON_COL = '<svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M4 7l2-3h5l2 3"/><path d="M9 12h6"/></svg>';
@@ -345,7 +343,7 @@ function restoreUi() {
   const u = prefs.ui || {};
   if (u.world === 'music' || u.world === 'visual') world = u.world;
   if (['video', 'image', 'fav', 'later'].includes(u.feedKind)) feedKind = u.feedKind;
-  if (['artists', 'albums', 'playlists'].includes(u.mTab)) mTab = u.mTab;
+  if (['artists', 'albums', 'playlists', 'genres', 'langs'].includes(u.mTab)) mTab = u.mTab;
   if (u.currentId && store.data.creators.some(c => c.id === u.currentId && !c.deleted)) currentId = u.currentId;
   if (u.colId && (u.colId === '__later' || store.live('collections').some(c => c.id === u.colId))) colId = u.colId;
   if (u.mSel) mSel = u.mSel;
@@ -717,7 +715,6 @@ const audioCreators = new Set(store.live('items').filter(i => i.kind === 'audio'
     '<button class="icon-btn heart' + (mSel === 'favorites' ? ' on' : '') + '" id="mfav" aria-label="Αγαπημένα τραγούδια">' + ICON_HEART + '</button>' +
     '<button class="icon-btn" id="sybtn" aria-label="Συγχρονισμός LAN">' + ICON_SYNC + '<span id="sybadge">' + syncBadge() + '</span></button>' +
     '<button class="icon-btn" id="upbtn" aria-label="Έλεγχος ενημέρωσης">' + ICON_UPDATE + '<span id="upbadge">' + updaterBadge() + '</span></button>' +
-    '<button class="icon-btn" id="themebtn" aria-label="Εναλλαγή θέματος">' + (prefs.theme === 'light' ? ICON_MOON : ICON_SUN) + '</button>' +
     '</div></div>' +
     '<div class="filterrow">' +
     '<div class="worldseg">' + WORLDS.map(x => '<button class="wseg' + (world === x.id ? ' on' : '') + '" data-world="' + esc(x.id) + '">' + x.label + '</button>').join('') + '</div>' +
@@ -1302,7 +1299,6 @@ function wire() {
   on('delcreator', 'onclick', deleteCreator);
   on('movecreator', 'onclick', moveCreator);
   on('autoplay', 'onchange', e => { prefs = savePrefs({ autoplay: e.target.checked }); });
-  on('themebtn', 'onclick', () => { prefs = savePrefs({ theme: prefs.theme === 'light' ? 'dark' : 'light' }); applyTheme(); render(); });
   const setChannel = (k, val) => {
     if (!hexRgb(val)) return;
     const mode = themeMode();
