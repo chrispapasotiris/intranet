@@ -32,3 +32,13 @@ test('θέμα: καμία γυμνή κλήση matchMedia που ρίχνει 
   assert.equal(/^matchMedia\(/m.test(app), false);
   assert.ok(app.includes("return prefersDark() ? 'dark' : 'light';"));
 });
+
+test('θέμα: σχέδιο διαύλου με εικονίδια και ετικέτες', () => {
+  assert.ok(app.includes('class="dseg" id="themeSeg" role="radiogroup"'));
+  assert.ok(app.includes('Φωτεινό') && app.includes('Σκοτεινό') && app.includes('Σύστημα'));
+  assert.ok(app.includes('M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8'));
+  assert.ok(app.includes('<rect x="3" y="4.5" width="18" height="12.5" rx="2"/>'));
+  assert.ok(css.includes('.dseg-btn[aria-checked="true"]{background:var(--hi);color:var(--seg-ink,#101418);font-weight:600}'));
+  assert.ok(css.includes('.dseg{display:flex;gap:6px;background:var(--bg)'));
+  assert.ok(app.includes("seg.style.setProperty('--seg-ink'"));
+});

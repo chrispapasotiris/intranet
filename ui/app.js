@@ -635,21 +635,35 @@ function syncThemeSeg() {
   if (seg === null) return;
   const cur = ['light', 'dark', 'system'].includes(prefs.theme) ? prefs.theme : 'system';
   seg.querySelectorAll('[data-theme-value]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.themeValue === cur)));
+  let acc = '';
+  try {
+    if (typeof getComputedStyle === 'function') {
+      const cs = getComputedStyle(document.documentElement);
+      acc = String(cs.getPropertyValue('--hi') || cs.getPropertyValue('--tertiary') || '').trim();
+    }
+  } catch { acc = ''; }
+  seg.style.setProperty('--seg-ink', (acc && lumLocal(acc) > 0.45) ? '#101418' : '#ffffff');
   const h = document.getElementById('themeHint');
   if (h !== null) h.textContent = cur === 'system'
-    ? ('Ακολουθεί το σύστημα· τώρα ' + (themeMode() === 'dark' ? 'σκοτεινό' : 'φωτεινό'))
-    : (cur === 'dark' ? 'Σκοτεινό και στους δύο κόσμους' : 'Φωτεινό και στους δύο κόσμους');
+    ? ('Ακολουθεί το σύστημα· τώρα ' + (themeMode() === 'dark' ? 'σκοτεινό' : 'φωτεινό') + '.')
+    : (cur === 'dark' ? 'Σκοτεινό και στους δύο κόσμους.' : 'Φωτεινό και στους δύο κόσμους.');
 }
 function mountThemeSeg() {
   const d = document.getElementById('drawer');
   if (d === null) return;
   if (document.getElementById('themeSeg') === null) {
     const wrap = document.createElement('section');
-    wrap.className = 'themesec';
+    wrap.className = 'dgroup';
+    wrap.id = 'themeSec';
+    const ICON = { light: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/>', dark: '<path d="M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8z"/>', system: '<rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/>' };
     const L = { light: 'Φωτεινό', dark: 'Σκοτεινό', system: 'Σύστημα' };
-    wrap.innerHTML = '<h3>Θέμα</h3><div class="themeseg" id="themeSeg" role="radiogroup" aria-label="Θέμα">' +
-      ['light', 'dark', 'system'].map(v => '<button class="themebtn" type="button" role="radio" data-theme-value="' + v + '" aria-checked="false"><span>' + L[v] + '</span></button>').join('') +
-      '</div><p class="hint" id="themeHint"></p>';
+    const btn = v => '<button class="dseg-btn" type="button" role="radio" data-theme-value="' + v + '" aria-checked="false">'
+      + '<svg class="dic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + ICON[v] + '</svg>'
+      + '<span>' + L[v] + '</span></button>';
+    wrap.innerHTML = '<h3>Θέμα</h3>'
+      + '<div class="dseg" id="themeSeg" role="radiogroup" aria-label="Θέμα">'
+      + ['light', 'dark', 'system'].map(btn).join('')
+      + '</div><p class="dhint" id="themeHint"></p>';
     d.insertBefore(wrap, d.firstChild);
     document.getElementById('themeSeg').addEventListener('click', e => {
       const b = e.target.closest('[data-theme-value]');
