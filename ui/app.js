@@ -1,3 +1,4 @@
+import { APP_VERSION } from './version.js';
 import { coverCandidates, nativeSrc, placeCoverPlaceholder } from './core/cover.js';
 import { buildBridgeSnapshot, reportPatch } from './core/bridge.js';
 import { parseLRC, lyricsViewHTML, readLyricsAuto, saveLyricsUnified, syncLyricsTo, removeLyrics } from './lyrics.js';
@@ -334,7 +335,7 @@ function syncBridgeSnapshot() {
       return;
     }
     try {
-      const snap = buildBridgeSnapshot(store.data, '1.3.2');
+      const snap = buildBridgeSnapshot(store.data, APP_VERSION);
       F.writeFile({ path: 'bridge/snapshot.json', data: JSON.stringify(snap),
         directory: 'DATA', recursive: true, encoding: 'utf8' }).catch(() => {});
     } catch {}
