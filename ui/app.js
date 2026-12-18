@@ -157,8 +157,12 @@ function alignHighlight() {
   prefs = savePrefs(patch);
 }
 alignHighlight();
+function themePref() {
+  const t = (prefs.themes || {})[world];
+  return ['light', 'dark', 'system'].includes(t) ? t : 'system';
+}
 function themeMode() {
-  const t = prefs.theme;
+  const t = themePref();
   if (t === 'light' || t === 'dark') return t;
   return prefersDark() ? 'dark' : 'light';
 }
@@ -623,7 +627,7 @@ function watchSystemTheme() {
     const m = matchMedia('(prefers-color-scheme: dark)');
     if (m === null) return;
     const fn = () => {
-      if ((prefs.theme || 'system') === 'system') { applyTheme(); rethemeSurfaces(); syncThemeSeg(); render(); }
+      if (themePref() === 'system') { applyTheme(); rethemeSurfaces(); syncThemeSeg(); render(); }
     };
     if (typeof m.addEventListener === 'function') m.addEventListener('change', fn);
     else if (typeof m.addListener === 'function') m.addListener(fn);
@@ -633,7 +637,7 @@ watchSystemTheme();
 function syncThemeSeg() {
   const seg = document.getElementById('themeSeg');
   if (seg === null) return;
-  const cur = ['light', 'dark', 'system'].includes(prefs.theme) ? prefs.theme : 'system';
+  const cur = themePref();
   seg.querySelectorAll('[data-theme-value]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.themeValue === cur)));
   let acc = '';
   try {
@@ -646,16 +650,23 @@ function syncThemeSeg() {
   const h = document.getElementById('themeHint');
   if (h !== null) h.textContent = cur === 'system'
     ? ('Ακολουθεί το σύστημα· τώρα ' + (themeMode() === 'dark' ? 'σκοτεινό' : 'φωτεινό') + '.')
-    : (cur === 'dark' ? 'Σκοτεινό και στους δύο κόσμους.' : 'Φωτεινό και στους δύο κόσμους.');
+    : (world === 'music' ? 'Μόνο για τη Μουσική.' : 'Μόνο για τα Βίντεο/Εικόνες.');
 }
 function mountThemeSeg() {
   const d = document.getElementById('drawer');
   if (d === null) return;
+  try {
+    if (document.documentElement.dataset.mode !== themeMode()) applyTheme();
+  } catch {}
   if (document.getElementById('themeSeg') === null) {
     const wrap = document.createElement('section');
     wrap.className = 'dgroup';
     wrap.id = 'themeSec';
-    const ICON = { light: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/>', dark: '<path d="M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8z"/>', system: '<rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/>' };
+    const ICON = {
+      light: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/>',
+      dark: '<path d="M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8z"/>',
+      system: '<rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/>'
+    };
     const L = { light: 'Φωτεινό', dark: 'Σκοτεινό', system: 'Σύστημα' };
     const btn = v => '<button class="dseg-btn" type="button" role="radio" data-theme-value="' + v + '" aria-checked="false">'
       + '<svg class="dic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + ICON[v] + '</svg>'
@@ -668,7 +679,7 @@ function mountThemeSeg() {
     document.getElementById('themeSeg').addEventListener('click', e => {
       const b = e.target.closest('[data-theme-value]');
       if (b === null) return;
-      prefs = savePrefs({ theme: b.dataset.themeValue });
+      prefs = savePrefs({ themes: { ...(prefs.themes || {}), [world]: b.dataset.themeValue } });
       applyTheme();
       rethemeSurfaces();
       syncThemeSeg();

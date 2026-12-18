@@ -851,9 +851,9 @@ select:focus,input:focus,textarea:focus{border-color:var(--hi);outline:none;box-
 .topbar .icon-btn svg [stroke]:not([stroke="none"]){stroke:currentColor}
 .topbar .icon-btn svg [fill]:not([fill="none"]){fill:currentColor}
 .topbar .icon-btn.on svg{color:var(--text)}
-.dgroup{padding:18px 14px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.dgroup{padding:18px 16px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
 .dgroup h3{font-size:11.5px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 11px}
-.dseg{display:flex;gap:6px;background:var(--bg);border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:14px;padding:5px}
+.dseg{margin-inline:auto;width:100%;max-width:360px;display:flex;gap:6px;background:var(--bg);border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:14px;padding:5px}
 .dseg-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 4px;border-radius:10px;font-size:11.5px;color:var(--muted);background:none;border:0;font-family:inherit;cursor:pointer;transition:background-color .18s ease,color .18s ease}
 .dic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .dseg-btn:hover{color:var(--text)}

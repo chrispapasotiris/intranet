@@ -39,6 +39,14 @@ test('θέμα: σχέδιο διαύλου με εικονίδια και ετ�
   assert.ok(app.includes('M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8'));
   assert.ok(app.includes('<rect x="3" y="4.5" width="18" height="12.5" rx="2"/>'));
   assert.ok(css.includes('.dseg-btn[aria-checked="true"]{background:var(--hi);color:var(--seg-ink,#101418);font-weight:600}'));
-  assert.ok(css.includes('.dseg{display:flex;gap:6px;background:var(--bg)'));
+  assert.ok(css.includes('.dseg{margin-inline:auto;width:100%;max-width:360px;display:flex;gap:6px;background:var(--bg)'));
   assert.ok(app.includes("seg.style.setProperty('--seg-ink'"));
+});
+
+test('θέμα: ανά κόσμο, default σύστημα, χωρίς κοινό σχόλιο', () => {
+  assert.ok(app.includes('function themePref'));
+  assert.ok(app.includes("const t = (prefs.themes || {})[world];"));
+  assert.ok(app.includes("[world]: b.dataset.themeValue"));
+  assert.equal(app.includes('στους δύο κόσμους'), false);
+  assert.ok(css.includes('.dseg{margin-inline:auto;width:100%;max-width:360px;'));
 });
