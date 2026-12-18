@@ -846,3 +846,14 @@ select:focus,input:focus,textarea:focus{border-color:var(--hi);outline:none;box-
 .lyr-hull{border-color:color-mix(in srgb,var(--hi) 55%,transparent)}
 .lyrhandle,.lyr-grip{border-color:color-mix(in srgb,var(--hi) 70%,transparent)}
 .lyraff{border-color:color-mix(in srgb,var(--hi) 60%,transparent);color:var(--hi)}
+/* topbar-white-glyphs */
+.topbar .icon-btn svg{color:var(--text)}
+.topbar .icon-btn svg [stroke]:not([stroke="none"]){stroke:currentColor}
+.topbar .icon-btn svg [fill]:not([fill="none"]){fill:currentColor}
+.topbar .icon-btn.on svg{color:var(--text)}
+.themesec{padding:12px 14px;border-bottom:1px solid var(--line)}
+.themesec h3{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600}
+.themeseg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.themebtn{padding:9px 6px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.themebtn[aria-checked="true"]{border-color:var(--hi);background:color-mix(in srgb,var(--hi) 16%,var(--surface))}
+.themesec .hint{margin:8px 0 0;font-size:12px;color:var(--muted)}

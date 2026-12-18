@@ -158,9 +158,9 @@ function alignHighlight() {
 }
 alignHighlight();
 function themeMode() {
-  return prefs.theme === 'auto'
-    ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
-    : (prefs.theme || 'dark');
+  const t = prefs.theme;
+  if (t === 'light' || t === 'dark') return t;
+  return prefersDark() ? 'dark' : 'light';
 }
 function lumLocal(h) {
   const c = hexRgb(h);
@@ -610,6 +610,59 @@ function wireMiniCover() {
     }
   });
 }
+function prefersDark() {
+  try {
+    if (typeof matchMedia !== 'function') return true;
+    const m = matchMedia('(prefers-color-scheme: dark)');
+    return m !== null && m.matches === true;
+  } catch { return true; }
+}
+function watchSystemTheme() {
+  try {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia('(prefers-color-scheme: dark)');
+    if (m === null) return;
+    const fn = () => {
+      if ((prefs.theme || 'system') === 'system') { applyTheme(); rethemeSurfaces(); syncThemeSeg(); render(); }
+    };
+    if (typeof m.addEventListener === 'function') m.addEventListener('change', fn);
+    else if (typeof m.addListener === 'function') m.addListener(fn);
+  } catch {}
+}
+watchSystemTheme();
+function syncThemeSeg() {
+  const seg = document.getElementById('themeSeg');
+  if (seg === null) return;
+  const cur = ['light', 'dark', 'system'].includes(prefs.theme) ? prefs.theme : 'system';
+  seg.querySelectorAll('[data-theme-value]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.themeValue === cur)));
+  const h = document.getElementById('themeHint');
+  if (h !== null) h.textContent = cur === 'system'
+    ? ('Ακολουθεί το σύστημα· τώρα ' + (themeMode() === 'dark' ? 'σκοτεινό' : 'φωτεινό'))
+    : (cur === 'dark' ? 'Σκοτεινό και στους δύο κόσμους' : 'Φωτεινό και στους δύο κόσμους');
+}
+function mountThemeSeg() {
+  const d = document.getElementById('drawer');
+  if (d === null) return;
+  if (document.getElementById('themeSeg') === null) {
+    const wrap = document.createElement('section');
+    wrap.className = 'themesec';
+    const L = { light: 'Φωτεινό', dark: 'Σκοτεινό', system: 'Σύστημα' };
+    wrap.innerHTML = '<h3>Θέμα</h3><div class="themeseg" id="themeSeg" role="radiogroup" aria-label="Θέμα">' +
+      ['light', 'dark', 'system'].map(v => '<button class="themebtn" type="button" role="radio" data-theme-value="' + v + '" aria-checked="false"><span>' + L[v] + '</span></button>').join('') +
+      '</div><p class="hint" id="themeHint"></p>';
+    d.insertBefore(wrap, d.firstChild);
+    document.getElementById('themeSeg').addEventListener('click', e => {
+      const b = e.target.closest('[data-theme-value]');
+      if (b === null) return;
+      prefs = savePrefs({ theme: b.dataset.themeValue });
+      applyTheme();
+      rethemeSurfaces();
+      syncThemeSeg();
+      render();
+    });
+  }
+  syncThemeSeg();
+}
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
   feedIO = activeIO = mo = spaceIO = null;
@@ -763,7 +816,8 @@ const audioCreators = new Set(store.live('items').filter(i => i.kind === 'audio'
   ensurePlayerBindings();
   positionSeekButtons();
   wireMiniCover();
-  syncBridgeSnapshot();
+mountThemeSeg();
+syncBridgeSnapshot();
 }
 
 const VISUAL_CABS = ['add', 'cats', 'later', 'prefs'];
@@ -824,7 +878,7 @@ function mountHub() {
     if (html) feed.insertAdjacentHTML('beforeend', html);
     bindSlots();
     if (!html || queuePos >= queue.length) {
-      if (!currentId && !colId) { feed.insertAdjacentHTML('beforeend', endCard()); if (feedIO) { feedIO.disconnect(); feedIO = null; } }
+      if (!currentId && !colId) { if (feed.querySelector('.endcard') === null) feed.insertAdjacentHTML('beforeend', endCard()); if (feedIO) { feedIO.disconnect(); feedIO = null; } }
     }
   };
   const restored = feedShown.map(id => store.data.items.find(x => x.id === id)).filter(Boolean);
