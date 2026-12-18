@@ -21,7 +21,7 @@ import { buildMusicRepo, musicList } from './core/musicrepo.js';
 import { taxonomies, createTaxon, assignTaxon, tracksForTaxon, taxonCounts, removeTaxon } from './core/taxonomy.js';
 import { sonesToPhon, phonToSones, compGains, allowedSeconds, weekKey } from './core/loudness.js';
 import { makeQueue } from './core/queue.js';
-import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels } from './core/theme.js';
+import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, VISUAL_CHANNELS } from './core/theme.js';
 import { updaterBadge, wireUpdater } from './updater.js';
 import { wireSync, initSync, syncBadge } from './sync.js';
 import { hexRgb, mixRgb, rgbStr, rgbaStr } from './core/color.js';
@@ -123,7 +123,7 @@ function hiSeed(mode) {
 (function seedHighlight() {
   if (prefs.hiSeeded === true) return;
   const patch = {};
-  for (const bank of ['channels', 'musicChannels']) {
+  for (const bank of ['musicChannels']) {
     const next = { ...(prefs[bank] || {}) };
     for (const mode of ['dark', 'light']) {
       const defs = bank === 'musicChannels' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
@@ -141,7 +141,7 @@ function hiSeed(mode) {
 function alignHighlight() {
   if (prefs.hiSeeded === true) return;
   const patch = {};
-  for (const bank of ['channels', 'musicChannels']) {
+  for (const bank of ['musicChannels']) {
     const next = { ...(prefs[bank] || {}) };
     for (const mode of ['dark', 'light']) {
       const defs = bank === 'musicChannels' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
@@ -162,11 +162,37 @@ function themeMode() {
     ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
     : (prefs.theme || 'dark');
 }
+function lumLocal(h) {
+  const c = hexRgb(h);
+  if (!c) return 0;
+  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+}
+function accentHi(tertiary, primary) {
+  const t = hexRgb(tertiary) || [4, 164, 192];
+  const to = lumLocal(primary) < 0.35 ? [255, 255, 255] : [0, 0, 0];
+  return '#' + t.map((v, i) => Math.max(0, Math.min(255, Math.round(v + (to[i] - v) * 0.28))).toString(16).padStart(2, '0')).join('');
+}
+function chKeys() { return world === 'music' ? CHANNELS : VISUAL_CHANNELS; }
 function channelsFor(mode) {
-for (const k of Object.keys(MUSIC_CHANNELS)) if (MUSIC_CHANNELS[k].highlight === undefined) MUSIC_CHANNELS[k].highlight = MUSIC_CHANNELS[k].tertiary;
-  const bank = world === 'music' ? (prefs.musicChannels || {}) : (prefs.channels || {});
-  const defs = world === 'music' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
-  const m={ ...defs, ...(bank[mode] || {}) }; for (const k of CHANNELS) if (!/^#[0-9a-fA-F]{6}$/.test(String(m[k]))) m[k]=defs[k]; return m;
+  for (const k of Object.keys(MUSIC_CHANNELS)) if (MUSIC_CHANNELS[k].highlight === undefined) MUSIC_CHANNELS[k].highlight = MUSIC_CHANNELS[k].tertiary;
+  const music = world === 'music';
+  const keys = music ? CHANNELS : VISUAL_CHANNELS;
+  const bank = music ? (prefs.musicChannels || {}) : (prefs.channels || {});
+  const defs = music ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
+  const raw = { ...defs, ...(bank[mode] || {}) };
+  const out = {};
+  for (const k of keys) {
+    const v = String(raw[k] || '');
+    out[k] = /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : String(defs[k]).toLowerCase();
+  }
+  if (music) {
+    const h = String(raw.highlight || '');
+    out.highlight = /^#[0-9a-fA-F]{6}$/.test(h) ? h.toLowerCase() : out.tertiary;
+  } else {
+    out.highlight = accentHi(out.tertiary, out.primary);
+  }
+  return out;
 }
 function applyTheme() {
   const mode = themeMode();
@@ -672,7 +698,7 @@ const audioCreators = new Set(store.live('items').filter(i => i.kind === 'audio'
       '<p class="muted">Σημεία επαναφοράς: κάθε συγχώνευση, διαγραφή ή εισαγωγή backup αφήνει ένα στιγμιότυπο της βιβλιοθήκης. Πάτα ένα για να γυρίσεις σε εκείνη τη στιγμή — τα αρχεία στον δίσκο δεν αλλάζουν, μόνο η οργάνωση.</p>' +
       '<div class="catlist">' + store.snapshots.slice().sort((x, y) => y.at.localeCompare(x.at)).map(sn => '<button data-snaprestore="' + esc(sn.id) + '">' + esc(sn.reason) + ' · ' + esc(sn.at.slice(0, 16).replace('T', ' ')) + '<span class="muted">' + ((sn.data.items || []).filter(i => !i.deleted).length) + ' αντικ.</span></button>').join('') + '</div>') +
     cabinet('colors', 'Χρώματα',
-      CHANNELS.map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary', secondary: 'Secondary', tertiary: 'Tertiary', emissive: 'Emissive', highlight: 'Highlight' })[k] + '</span>' +
+      chKeys().map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary', secondary: 'Secondary', tertiary: 'Tertiary', emissive: 'Emissive', highlight: 'Highlight' })[k] + '</span>' +
         '<input type="color" id="ch_' + k + '" value="' + esc(channelsFor(themeMode())[k]) + '">' +
         '<input type="text" id="hx_' + k + '" value="' + esc(channelsFor(themeMode())[k]) + '" maxlength="7" spellcheck="false"></div>').join('') +
       '<div class="row"><button class="btn small" id="chreset">Default</button><button class="btn small" id="chrand">Τυχαία</button><button class="btn small" id="chcopy">Αντιγραφή παλέτας</button></div>') +

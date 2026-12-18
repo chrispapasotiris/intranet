@@ -1,6 +1,7 @@
 /* Πέντε κανάλια χρώματος: Primary / Secondary / Tertiary / Emissive / Highlight.
  * Όλα τα υπόλοιπα (surface, line, muted, hi, danger, ok, on-emissive) παράγονται από αυτά,
  * ώστε κάθε επιλογή χρήστη να αλλάζει ολόκληρη την εφαρμογή συνεκτικά. */
+export const VISUAL_CHANNELS = ['primary', 'secondary', 'tertiary', 'emissive'];
 export const CHANNELS = ['primary', 'secondary', 'tertiary', 'emissive', 'highlight'];
 export const DEFAULT_CHANNELS = {
   dark:  { primary: '#212121', secondary: '#e8e8e8', tertiary: '#04A4C0', emissive: '#e0a458' },
