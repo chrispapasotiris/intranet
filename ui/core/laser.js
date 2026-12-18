@@ -1,4 +1,4 @@
-import { hexRgb, rgbaStr } from './color.js';
+import { hexRgb, rgbaStr, rgbStr, mixRgb } from './color.js';
 // Πλάσμα-λέιζερ: δύο ακτίνες αναδύονται από το βάθος, στραμμένες στις πάνω γωνίες και
 // περιστρεφόμενες προς τις κάτω· κάθε οριζόντιο pixel row του πλαισίου ανάβει ζωντανά
 // ανάμεσά τους, συσσωρευμένο σε επιφάνεια-καμβά ώστε να μην ξανασχεδιάζεται.
@@ -102,11 +102,12 @@ export function mountLaser(canvas, color, dur, onDone, onProgress, mode = '1') {
   const sg = sc.getContext('2d');
   sg.setTransform(dpr, 0, 0, dpr, 0, 0);
   const surf = { canvas: sc, ctx: sg, drawn: 0, drawnRings: 0, drawnEdges: 0, u2: 0 };
+  const ink = rgbStr(mixRgb(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')) || [0,0,0], hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--bg')) || [0, 0, 0], 0.88));
   const t0 = performance.now();
   let raf = 0;
   const step = now => {
     const t = Math.min(1, (now - t0) / dur);
-    const st = mode === '2' ? laserFrame2(g, W, H, t, color, surf) : mode === '3' ? laserFrame3(g, W, H, t, color) : laserFrame(g, W, H, t, color, surf);
+    const st = mode === '2' ? laserFrame2(g, W, H, t, color, surf, ink) : mode === '3' ? laserFrame3(g, W, H, t, color) : laserFrame(g, W, H, t, color, surf);
     if (onProgress) onProgress(st.se, st.closed || st.done, st.holePoly || st.clip);
     if (t < 1) raf = requestAnimationFrame(step);
     else { canvas.classList.add('pj-done'); if (onDone) onDone(); }
@@ -114,7 +115,7 @@ export function mountLaser(canvas, color, dur, onDone, onProgress, mode = '1') {
   raf = requestAnimationFrame(step);
   return () => cancelAnimationFrame(raf);
 }
-export function laserFrame2(g, w, h, t, color, surf) {
+export function laserFrame2(g, w, h, t, color, surf, ink = '#060309') {
   const depth = Math.min(1, t / 0.18);
   const es = proj(700, -1600 * (1 - depth));
   const p = Math.max(0, Math.min(1, (t - 0.18) / 0.72));
@@ -187,7 +188,7 @@ export function laserFrame2(g, w, h, t, color, surf) {
   g.beginPath();
   inner.forEach((pt, i) => i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1]));
   g.closePath();
-  g.fillStyle = '#060309'; g.globalAlpha = 1; g.fill();
+  g.fillStyle = ink; g.globalAlpha = 1; g.fill();
   g.clip();
   g.globalAlpha = 0.05; g.strokeStyle = color; g.lineWidth = 1;
   for (let y = 0; y < h; y += 4) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(w, y + 0.5); g.stroke(); }

@@ -25,6 +25,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "KeepAlive")
 public class KeepAlivePlugin extends Plugin {
+    private long kaDurMs = 0L;
+    private long kaPosMs = 0L;
+
   static KeepAlivePlugin pluginRef;
   @Override public void load() { pluginRef = this; }
 
@@ -111,6 +114,9 @@ public class KeepAlivePlugin extends Plugin {
     call.resolve();
   }
   @PluginMethod public void update(PluginCall call) {
+        kaDurMs = call.getData().optLong("durationMs", 0L);
+        kaPosMs = call.getData().optLong("positionMs", 0L);
+
     Svc s = Svc.instance;
     if (s != null) s.update(call.getBoolean("playing", false), call.getLong("positionMs", 0L),
         call.getLong("durationMs", 0L), call.getString("title", ""), call.getString("artist", ""), call.getString("cover", ""));

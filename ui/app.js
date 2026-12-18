@@ -1,5 +1,6 @@
+import { coverCandidates, nativeSrc, placeCoverPlaceholder } from './core/cover.js';
 import { buildBridgeSnapshot, reportPatch } from './core/bridge.js';
-import { parseLRC, lyricsViewHTML, readLyricsAuto, saveLyricsUnified, syncLyricsTo } from './lyrics.js';
+import { parseLRC, lyricsViewHTML, readLyricsAuto, saveLyricsUnified, syncLyricsTo, removeLyrics } from './lyrics.js';
 import { mountLaser } from './core/laser.js';
 import { electricField } from './core/fx.js';
 import { Store } from './core/store.js';
@@ -109,15 +110,59 @@ async function runAutoBackup() {
 let prefs = loadPrefs();
 let world = 'visual', mTab = 'artists', mSel = null, mReturn = null;
 const MUSIC_CHANNELS = {
-  dark: { primary: '#141019', secondary: '#f2ecf7', tertiary: '#c2499f', emissive: '#ffb454' },
-  light: { primary: '#f6f1f7', secondary: '#241a2b', tertiary: '#a03a8a', emissive: '#b26a1f' }
+  dark: { primary: '#141019', secondary: '#f2ecf7', tertiary: '#c2499f', emissive: '#ffb454', highlight: '#ff5fd2' },
+  light: { primary: '#f6f1f7', secondary: '#241a2b', tertiary: '#a03a8a', emissive: '#b26a1f', highlight: '#d61f9e' }
 };
+function hiSeed(mode) {
+  const d = world === 'music' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
+  if (d && d.highlight) return d.highlight;
+  const rgb = hexRgb((d && d.tertiary) || '#c2499f') || [194, 73, 159];
+  return '#' + rgb.map(v => Math.round(v + (255 - v) * 0.4).toString(16).padStart(2, '0')).join('');
+}
+(function seedHighlight() {
+  if (prefs.hiSeeded === true) return;
+  const patch = {};
+  for (const bank of ['channels', 'musicChannels']) {
+    const next = { ...(prefs[bank] || {}) };
+    for (const mode of ['dark', 'light']) {
+      const defs = bank === 'musicChannels' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
+      const ch = { ...(next[mode] || {}) };
+      const seed = bank === 'musicChannels' ? defs.highlight : hiSeed(mode);
+      const cur = String(ch.highlight).toLowerCase();
+      if (ch.highlight === undefined || cur === String(defs.emissive).toLowerCase() || cur === String(defs.tertiary).toLowerCase()) ch.highlight = seed;
+      next[mode] = ch;
+    }
+    patch[bank] = next;
+  }
+  patch.hiSeeded = true;
+  prefs = savePrefs(patch);
+})();
+function alignHighlight() {
+  if (prefs.hiSeeded === true) return;
+  const patch = {};
+  for (const bank of ['channels', 'musicChannels']) {
+    const next = { ...(prefs[bank] || {}) };
+    for (const mode of ['dark', 'light']) {
+      const defs = bank === 'musicChannels' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
+      const ch = { ...(next[mode] || {}) };
+      const seed = bank === 'musicChannels' ? defs.highlight : hiSeed(mode);
+      const cur = String(ch.highlight).toLowerCase();
+      if (ch.highlight === undefined || cur === String(defs.emissive).toLowerCase() || cur === String(defs.tertiary).toLowerCase()) ch.highlight = seed;
+      next[mode] = ch;
+    }
+    patch[bank] = next;
+  }
+  patch.hiSeeded = true;
+  prefs = savePrefs(patch);
+}
+alignHighlight();
 function themeMode() {
   return prefs.theme === 'auto'
     ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
     : (prefs.theme || 'dark');
 }
 function channelsFor(mode) {
+for (const k of Object.keys(MUSIC_CHANNELS)) if (MUSIC_CHANNELS[k].highlight === undefined) MUSIC_CHANNELS[k].highlight = MUSIC_CHANNELS[k].tertiary;
   const bank = world === 'music' ? (prefs.musicChannels || {}) : (prefs.channels || {});
   const defs = world === 'music' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
   const m={ ...defs, ...(bank[mode] || {}) }; for (const k of CHANNELS) if (!/^#[0-9a-fA-F]{6}$/.test(String(m[k]))) m[k]=defs[k]; return m;
@@ -129,6 +174,9 @@ function applyTheme() {
   root.dataset.theme = mode;
   root.style.colorScheme = mode;
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+const ch = channelsFor(mode);
+for (const k of CHANNELS) root.style.setProperty('--' + k, ch[k]);
+root.style.setProperty('--highlight', ch.highlight || hiSeed(mode));
 }
 applyTheme();
 
@@ -151,7 +199,7 @@ for (const i of store.data.items) {
   if (typeof i.seenAt !== 'string') { i.seenAt = ''; ch = true; }
   if (!Array.isArray(i.collectionIds)) { i.collectionIds = []; ch = true; }
   if (typeof i.ocrText !== 'string') { i.ocrText = ''; ch = true; }
-  if (i.kind === 'audio' && i.filePath && (i.coverPath === undefined || i.coverPath === null || i.coverPath === '')) { i.coverPath = i.filePath + '.cover.jpg'; ch = true; }
+  if (i.kind === 'audio' && i.filePath && (i.coverPath === undefined || i.coverPath === null || i.coverPath === '')) { i.coverPath = ''; }
   if (ch) { i.updatedAt = new Date().toISOString(); fix.push(i); }
 }
 if (fix.length) await store.bulkUpsert('items', fix);
@@ -170,7 +218,7 @@ if (cfix.length) await store.bulkUpsert('creators', cfix);
 let drawerOpen = false, searchOpen = false, catPanel = false, viewer = null;
 let query = '', currentId = null, catFilter = null, moveEnabled = true, busy = false;
 let feedKind = 'video', creatorTab = 'video', undoSnap = null, undoTimer = null;
-let queue = [], queuePos = 0, hubOnlyUnseen = true, colId = null;
+let queue = [], queuePos = 0, hubOnlyUnseen = true, colId = null, feedShown = [];
 const openCab = { add: false, media: false, cats: false, prefs: true, repo: false, link: false, cols: false, later: false, colors: false, integ: false, hist: false, bridge: false };
 const cursors = new Map();
 let bag = [];
@@ -251,7 +299,7 @@ function nextFeed() {
   return list[cur];
 }
 function resetFeed() {
-  bag = []; cursors.clear();
+  bag = []; cursors.clear(); feedShown = []; feedShown = []; feedShown = [];
   queue = (currentId || colId) ? [] : makeQueue(feedCreators().map(c => itemsOf(c)), { limit: prefs.dailyLimit || 0 });
   queuePos = 0;
 }
@@ -286,7 +334,7 @@ function syncBridgeSnapshot() {
       return;
     }
     try {
-      const snap = buildBridgeSnapshot(store.data, '1.3.1');
+      const snap = buildBridgeSnapshot(store.data, '1.3.2');
       F.writeFile({ path: 'bridge/snapshot.json', data: JSON.stringify(snap),
         directory: 'DATA', recursive: true, encoding: 'utf8' }).catch(() => {});
     } catch {}
@@ -310,13 +358,239 @@ async function ingestBridgeReports() {
     if (lines.length) render();
   } catch {}
 }
+function palInk() {
+  const cs = getComputedStyle(document.documentElement);
+  return hexRgb(cs.getPropertyValue('--bg')) || hexRgb(cs.getPropertyValue('--primary')) || [0, 0, 0];
+}
+function palHi() {
+  const cs = getComputedStyle(document.documentElement);
+  return hexRgb(cs.getPropertyValue('--highlight')) || palHi() || [255, 95, 210];
+}
+function positionSeekButtons() {
+  const row = document.querySelector('.pcontrols');
+  if (row === null) return;
+  const shift = (row.clientWidth / 7) * 0.1;
+  const b = document.getElementById('pp_back');
+  const f = document.getElementById('pp_fwd');
+  if (b !== null) b.style.translate = (-shift).toFixed(2) + 'px 0';
+  if (f !== null) f.style.translate = shift.toFixed(2) + 'px 0';
+}
+function alignLyricsHead() {
+  try {
+    const panel = document.querySelector('.lyrics-panel, #lyrpanel, .lyrpanel, [class*="lyrpanel"]');
+    if (panel === null) return;
+    const label = Array.from(panel.querySelectorAll('*')).find(el => el.children.length === 0 && /ΣΤΙΧΟΙ/.test(el.textContent || ''));
+    if (label === undefined) return;
+    const row = label.parentElement;
+    const grip = panel.querySelector('[class*="grip"], [class*="handle"]');
+    const sel = row.querySelector('select');
+    if (grip !== null && grip.parentElement !== row) row.insertBefore(grip, sel || null);
+    row.style.display = 'grid';
+    row.style.gridTemplateColumns = '1fr auto 1fr';
+    row.style.alignItems = 'center';
+    row.style.gap = '10px';
+    label.style.justifySelf = 'start';
+    if (grip !== null) {
+      grip.style.position = 'static';
+      grip.style.top = 'auto';
+      grip.style.left = 'auto';
+      grip.style.transform = 'none';
+      grip.style.margin = '0';
+      grip.style.justifySelf = 'center';
+      grip.style.alignSelf = 'center';
+      grip.style.width = '66px';
+      grip.style.height = '22px';
+      grip.style.borderRadius = '999px';
+      grip.style.display = 'grid';
+      grip.style.placeItems = 'center';
+      const cs = getComputedStyle(document.documentElement);
+      const hi = cs.getPropertyValue('--highlight').trim() || cs.getPropertyValue('--tertiary').trim();
+      const em = cs.getPropertyValue('--emissive').trim() || hi;
+      const ink = cs.getPropertyValue('--bg').trim() || '#000';
+      grip.style.background = 'linear-gradient(100deg, ' + hi + ', ' + em + ')';
+      grip.style.border = '0';
+      grip.style.boxShadow = 'none';
+      grip.style.color = ink;
+      grip.querySelectorAll('svg, path, span, i').forEach(n => {
+        n.style.color = ink;
+        n.style.stroke = 'currentColor';
+        n.style.opacity = '1';
+      });
+    }
+    if (sel !== null) {
+      const w = sel.parentElement === row ? sel : sel.parentElement;
+      w.style.justifySelf = 'end';
+    }
+  } catch {}
+}
+function rethemeSurfaces() {
+  try {
+    lyrPanelKey = '';
+    mountLyricsAffordance();
+    mountLyricsPanel();
+    alignLyricsHead();
+    mountLyricsChip();
+    updatePlayerDOM();
+  } catch {}
+}
+function ensurePlayerBindings() {
+  const bind = (id, fn) => { const el = document.getElementById(id); if (el !== null && el.onclick === null) el.onclick = fn; };
+  bind('pp_shuf', () => {
+    PS.shuffle = PS.shuffle === false;
+    if (PS.shuffle && Q.length > 1) {
+      const cur = Q[PS.index];
+      Q = [cur].concat(shuffleArr(Q.filter(x => x.id !== cur.id)));
+      PS.index = 0;
+    }
+    saveQueue(); qSig = ''; renderQueue(); updatePlayerDOM();
+  });
+  bind('pp_rep', () => { PS.repeat = (PS.repeat + 1) % 3; saveQueue(); updatePlayerDOM(); });
+  bind('pp_prev', () => musStep(-1));
+  bind('pp_next', () => musStep(1));
+  bind('pp_back', () => musSeek((PS.positionMs / 1000) - 10));
+  bind('pp_fwd', () => musSeek((PS.positionMs / 1000) + 10));
+  bind('pp_play', () => musToggle());
+  bind('mb_play', () => musToggle());
+  bind('mb_next', () => musStep(1));
+}
+
+const coverTried = new WeakSet();
+const coverRaw = new WeakMap();
+document.addEventListener('error', e => {
+  const t = e.target;
+  if (t === null || t.tagName !== 'IMG') return;
+  if (t.closest('.gmedia, .frame, .viewer') !== null) return;
+  artNext(t);
+}, true);
+
+function paintSeek() {
+  const dur = musDur();
+  const pos = Math.max(0, Math.min(PS.positionMs, dur > 0 ? dur : PS.positionMs));
+  const pct = ((dur > 0 ? Math.min(1, pos / dur) : 0) * 100).toFixed(3) + '%';
+  const bar = document.getElementById('pp_seek');
+  const fl = document.getElementById('pp_seekfill');
+  const th = document.getElementById('pp_seekthumb');
+  if (fl) {
+    fl.style.position = 'absolute';
+    fl.style.left = '0';
+    fl.style.top = '50%';
+    fl.style.transform = 'translateY(-50%)';
+    fl.style.height = '5px';
+    fl.style.borderRadius = '999px';
+    fl.style.width = pct;
+    fl.style.background = 'var(--tertiary)';
+    fl.style.boxShadow = 'none';
+    fl.style.pointerEvents = 'none';
+  }
+  if (th) {
+    th.style.position = 'absolute';
+    th.style.top = '50%';
+    th.style.left = pct;
+    th.style.boxShadow = 'none';
+    th.style.pointerEvents = 'none';
+  }
+  const cu = document.getElementById('pp_cur');
+  if (cu) cu.textContent = fmtDur(pos);
+  const du = document.getElementById('pp_dur');
+  if (du) du.textContent = fmtDur(dur);
+  const qt = document.getElementById('q_time');
+  if (qt) qt.textContent = fmtDur(pos);
+  if (bar) {
+    if (bar.tabIndex < 0) bar.tabIndex = 0;
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(Math.round(dur / 1000)));
+    bar.setAttribute('aria-valuenow', String(Math.round(pos / 1000)));
+    bar.setAttribute('aria-valuetext', fmtDur(pos) + ' / ' + fmtDur(dur));
+  }
+}
+function mediaSrc(it) {
+  const base = conv(it.filePath);
+  const v = it.updatedAt || it.sha256 || '';
+  if (v === '') return base;
+  return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'v=' + encodeURIComponent(String(v).slice(0, 24));
+}
+function paletteSig() {
+  const cs = getComputedStyle(document.documentElement);
+  return ['--tertiary', '--emissive', '--highlight', '--surface', '--text', '--bg']
+    .map(k => cs.getPropertyValue(k).trim()).join('|');
+}
+function coverSrc(p) {
+  try { if (typeof conv === 'function') return conv(p); } catch {}
+  return nativeSrc(p);
+}
+function isMiniArt(img) {
+  return img.closest('.minibar, #minibar, .miniplayer, #miniplayer, .mbbody') !== null;
+}
+function dropArt(img) {
+  const holder = img.parentElement;
+  img.remove();
+  if (holder !== null) {
+    holder.dataset.noart = '1';
+    if (holder.children.length === 0) holder.remove();
+  }
+}
+function coverItemFor(img) {
+  const host = img.closest('[data-id]');
+  if (host !== null) {
+    const it = store.live('items').find(x => x.id === host.dataset.id);
+    if (it !== undefined) return it;
+  }
+  if (img.closest('#mb_cover, .mbart, .mbbody, #minibar, .minibar, #np_cover, .npcover') !== null) return Q[PS.index] || null;
+  return null;
+}
+function artDrop(img) {
+  if (isMiniArt(img)) { dropArt(img); return; }
+  const holder = img.parentElement;
+  img.remove();
+  if (holder !== null && holder.dataset.covph !== '1') {
+    holder.dataset.covph = '1';
+    holder.insertAdjacentHTML('afterbegin', NOTE_SVG);
+  }
+}
+function artNext(img) {
+  const item = coverItemFor(img);
+  if (item === null) { artDrop(img); return; }
+  let meta = coverRaw.get(img);
+  if (meta === undefined || meta.raws === undefined) {
+    meta = { raws: coverCandidates(item), item };
+    coverRaw.set(img, meta);
+  }
+  let i = parseInt(img.dataset.covi || '0', 10);
+  const cur = img.getAttribute('src') || '';
+  while (i < meta.raws.length) {
+    const src = coverSrc(meta.raws[i]);
+    i += 1;
+    img.dataset.covi = String(i);
+    if (src !== '' && src !== cur) { img.src = src; return; }
+  }
+  artDrop(img);
+}
+function wireMiniCover() {
+  document.querySelectorAll('img#mb_cover, img#np_cover, #mb_cover img, #np_cover img, .mbart img, .mbbody img').forEach(img => {
+    if (coverTried.has(img)) return;
+    coverTried.add(img);
+    const item = coverItemFor(img);
+    const raws = item === null ? [] : coverCandidates(item);
+    coverRaw.set(img, { raws, item });
+    img.dataset.covi = '0';
+    const cur = img.getAttribute('src') || '';
+    if (cur === '' || cur === 'about:blank') { artNext(img); return; }
+    if (raws.length > 0 && cur === coverSrc(raws[0])) img.dataset.covi = '1';
+    if (img.complete && img.naturalWidth === 0) artNext(img);
+    if (raws.length === 0) {
+      if (isMiniArt(img)) { dropArt(img); return; }
+      placeCoverPlaceholder(img);
+    }
+  });
+}
 function render() {
   [feedIO, activeIO, mo, spaceIO].forEach(o => o && o.disconnect());
   feedIO = activeIO = mo = spaceIO = null;
   const cur = creator(currentId);
   const cats = store.live('categories');
-  const sugg = query.trim() ? store.live('creators').filter(matches).slice(0, 8) : [];
-  const itemSugg = query.trim() ? store.live('items').filter(i => isMedia(i) && itemMatches(i, query) && (world !== 'music' || i.kind === 'audio')).slice(0, 6) : [];
+const audioCreators = new Set(store.live('items').filter(i => i.kind === 'audio' && i.filePath).map(i => i.creatorId));
+  const sugg = query.trim() ? store.live('creators').filter(matches).filter(c => world !== 'music' || audioCreators.has(c.id)).slice(0, 8) : [];
+  const itemSugg = query.trim() ? store.live('items').filter(i => isMedia(i) && itemMatches(i, query) && (world !== 'music' || i.kind === 'audio') && (world !== 'music' || i.kind === 'audio')).slice(0, 6) : [];
   document.documentElement.dataset.world = world;
   applyTheme();
   let __html =
@@ -397,8 +671,7 @@ function render() {
       '<p class="muted">Σημεία επαναφοράς: κάθε συγχώνευση, διαγραφή ή εισαγωγή backup αφήνει ένα στιγμιότυπο της βιβλιοθήκης. Πάτα ένα για να γυρίσεις σε εκείνη τη στιγμή — τα αρχεία στον δίσκο δεν αλλάζουν, μόνο η οργάνωση.</p>' +
       '<div class="catlist">' + store.snapshots.slice().sort((x, y) => y.at.localeCompare(x.at)).map(sn => '<button data-snaprestore="' + esc(sn.id) + '">' + esc(sn.reason) + ' · ' + esc(sn.at.slice(0, 16).replace('T', ' ')) + '<span class="muted">' + ((sn.data.items || []).filter(i => !i.deleted).length) + ' αντικ.</span></button>').join('') + '</div>') +
     cabinet('colors', 'Χρώματα',
-      '<p class="muted">Τέσσερα κανάλια, όπως στο Warframe. Επεξεργάζεσαι την παλέτα του τρέχοντος κόσμου — η μουσική και τα βίντεο/εικόνες έχουν ανεξάρτητα χρώματα.</p>' +
-      CHANNELS.map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary · πεδίο', secondary: 'Secondary · κείμενο', tertiary: 'Tertiary · τονισμός', emissive: 'Emissive · λάμψη' })[k] + '</span>' +
+      CHANNELS.map(k => '<div class="swatchrow"><span class="muted">' + ({ primary: 'Primary', secondary: 'Secondary', tertiary: 'Tertiary', emissive: 'Emissive', highlight: 'Highlight' })[k] + '</span>' +
         '<input type="color" id="ch_' + k + '" value="' + esc(channelsFor(themeMode())[k]) + '">' +
         '<input type="text" id="hx_' + k + '" value="' + esc(channelsFor(themeMode())[k]) + '" maxlength="7" spellcheck="false"></div>').join('') +
       '<div class="row"><button class="btn small" id="chreset">Default</button><button class="btn small" id="chrand">Τυχαία</button><button class="btn small" id="chcopy">Αντιγραφή παλέτας</button></div>') +
@@ -459,6 +732,10 @@ function render() {
   if (oroot) oroot.insertAdjacentHTML('beforeend', selFooterHTML());
   mountLyricsAffordance();
   mountLyricsPanel();
+  alignLyricsHead();
+  ensurePlayerBindings();
+  positionSeekButtons();
+  wireMiniCover();
   syncBridgeSnapshot();
 }
 
@@ -516,15 +793,17 @@ function mountHub() {
     '<div class="row"><button class="btn" id="qrestart">Νέα ουρά (αθέατα)</button><button class="btn" id="qall">Δείξε και τα προβεβλημένα</button></div></div></section>';
   const append = n => {
     let html = '';
-    for (let k = 0; k < n; k++) { const i = nextFeed(); if (!i) break; html += slotHTML(i); }
+    for (let k = 0; k < n; k++) { const i = nextFeed(); if (!i) break; feedShown.push(i.id); html += slotHTML(i); }
     if (html) feed.insertAdjacentHTML('beforeend', html);
     bindSlots();
     if (!html || queuePos >= queue.length) {
       if (!currentId && !colId) { feed.insertAdjacentHTML('beforeend', endCard()); if (feedIO) { feedIO.disconnect(); feedIO = null; } }
     }
   };
-  append(batch);
-  const sent = document.createElement('div');
+  const restored = feedShown.map(id => store.data.items.find(x => x.id === id)).filter(Boolean);
+if (restored.length) { feed.insertAdjacentHTML('beforeend', restored.map(slotHTML).join('')); bindSlots(); }
+else append(batch);
+const sent = document.createElement('div');
   sent.className = 'sentinel';
   feed.appendChild(sent);
   feedIO = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { append(batch); feed.appendChild(sent); } }, { root: feed, rootMargin: '700px' });
@@ -865,8 +1144,6 @@ function wire() {
   on('modeimage', 'onclick', () => { feedKind = 'image'; resetFeed(); render(); });
   on('modefav', 'onclick', () => { feedKind = 'fav'; resetFeed(); render(); });
   on('seentgl', 'onclick', () => { hubOnlyUnseen = !hubOnlyUnseen; resetFeed(); render(); });
-  on('qrestart', 'onclick', () => { hubOnlyUnseen = true; resetFeed(); render(); });
-  on('qall', 'onclick', () => { hubOnlyUnseen = false; resetFeed(); render(); });
   on('dlim', 'onchange', e => { prefs = savePrefs({ dailyLimit: Math.max(0, parseInt(e.target.value, 10) || 0) }); resetFeed(); render(); });
   const bs = document.getElementById('br_src');
   if (bs) bs.value = (prefs.bridge || {}).sourceVal || 'favorites';
@@ -928,6 +1205,7 @@ function wire() {
     const key = world === 'music' ? 'musicChannels' : 'channels';
     prefs = savePrefs({ [key]: { ...(prefs[key] || {}), [mode]: ch } });
     applyTheme();
+    rethemeSurfaces();
     const c = document.getElementById('ch_' + k), hx = document.getElementById('hx_' + k);
     if (c) c.value = ch[k];
     if (hx) hx.value = ch[k];
@@ -956,7 +1234,26 @@ function wire() {
   });
   on('homebtn', 'onclick', goHub);
   on('brand', 'onclick', goHub);
-  document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => { openCab[b.dataset.cab] = !openCab[b.dataset.cab]; render(); });
+  document.querySelectorAll('[data-cab]').forEach(b => b.onclick = () => {
+const k = b.dataset.cab;
+const cab = b.closest('.cabinet');
+const body = cab === null ? null : cab.querySelector('.body');
+const willOpen = body === null ? false : body.hidden;
+document.querySelectorAll('#drawer .cabinet').forEach(c => {
+const bb = c.querySelector('.body');
+if (bb !== null) bb.hidden = true;
+const btn = c.querySelector('[data-cab]');
+const sign = btn === null ? null : btn.querySelector('span');
+if (sign !== null) sign.textContent = '+';
+});
+if (willOpen && body !== null) {
+body.hidden = false;
+const sign = b.querySelector('span');
+if (sign !== null) sign.textContent = '−';
+}
+for (const key of Object.keys(openCab)) openCab[key] = false;
+openCab[k] = willOpen;
+});
   document.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { creatorTab = b.dataset.ctab; render(); });
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { currentId = b.dataset.open; colId = null; creatorTab = 'video'; searchOpen = false; query = ''; drawerOpen = false; resetFeed(); render(); });
   document.querySelectorAll('[data-openitem]').forEach(b => b.onclick = () => { const it = store.data.items.find(x => x.id === b.dataset.openitem); if (it && it.kind === 'image' && !it.seenAt) { it.seenAt = new Date().toISOString(); store.upsert('items', it); } viewer = b.dataset.openitem; searchOpen = false; query = ''; render(); });
@@ -1169,6 +1466,52 @@ document.addEventListener('click', async e => {
   }
 });
 
+document.addEventListener('click', e => {
+if (e.target.closest('#qrestart') !== null) { hubOnlyUnseen = true; resetFeed(); render(); return; }
+if (e.target.closest('#qall') !== null) { hubOnlyUnseen = false; resetFeed(); render(); }
+});
+window.addEventListener('resize', positionSeekButtons);
+document.addEventListener('keydown', e => {
+  const bar = e.target && e.target.closest ? e.target.closest('#pp_seek') : null;
+  if (bar === null) return;
+  const dur = musDur();
+  if (dur <= 0) return;
+  const cur = PS.positionMs / 1000;
+  let to = null;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') to = cur + 5;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') to = cur - 5;
+  else if (e.key === 'PageUp') to = cur + 30;
+  else if (e.key === 'PageDown') to = cur - 30;
+  else if (e.key === 'Home') to = 0;
+  else if (e.key === 'End') to = dur / 1000 - 1;
+  if (to === null) return;
+  e.preventDefault();
+  musSeek(to);
+});
+function ensureLyricsRemove() {
+  const box = document.getElementById('lyredit');
+  if (box === null || document.getElementById('lyr_remove') !== null) return;
+  const foot = box.querySelector('.upfoot') || box;
+  const b = document.createElement('button');
+  b.id = 'lyr_remove';
+  b.className = 'btn warn';
+  b.type = 'button';
+  b.textContent = 'Αφαίρεση στίχων';
+  b.onclick = async () => {
+    const it = musItem();
+    if (!it) return;
+    try { await removeLyrics(it); } catch {}
+    await store.upsert('items', { ...it, lyrics: '', lyricsRemoved: true, updatedAt: new Date().toISOString() });
+    lyrCache.delete(it.id);
+    lyricsOn = false;
+    lyrPanelKey = '';
+    mountLyricsAffordance();
+    mountLyricsPanel();
+    say('Οι στίχοι αφαιρέθηκαν.');
+  };
+  foot.appendChild(b);
+}
+document.addEventListener('click', () => { setTimeout(ensureLyricsRemove, 0); }, true);
 function say(m) { const el = document.getElementById('prog'); if (el) el.textContent = m; }
 function progress(percent, label) {
   const bar = document.getElementById('bar'), fill = document.getElementById('fill');
@@ -1293,7 +1636,7 @@ async function startImport(folder, prefiles) {
         if (rec.kind === 'audio' && s.meta) {
           if (s.meta.title) rec.title = s.meta.title;
           rec.album = s.meta.album || '';
-          rec.coverPath = placed.cover || (placed.path + '.cover.jpg');
+          rec.coverPath = placed.cover || '';
           rec.artistTag = s.meta.artist || '';
           rec.durationMs = s.meta.duration || s.duration || 0;
         }
@@ -1728,20 +2071,35 @@ const MUS_EL = new Audio();
 MUS_EL.preload = 'auto';
 let musSeeking = false, musPending = null, musCtx = null, musNodes = null, musMetaAt = 0, remoteAt = 0;
 function remoteUpdate(playing) {
-  const KA = P()?.KeepAlive; if (!KA) return;
   const it = musItem();
-  KA.update({ playing, positionMs: Math.round(PS.positionMs), durationMs: Math.round(curDur()), title: it ? it.title : '', artist: it ? ((creator(it.creatorId) || {}).username || '') : '', cover: it && it.coverPath ? it.coverPath : '' }).catch(() => {});
+  const dur = Math.round(musDur());
+  const pos = Math.max(0, Math.min(Math.round(PS.positionMs), dur > 0 ? dur : Math.round(PS.positionMs)));
+  if (navigator.mediaSession && navigator.mediaSession.setPositionState && dur > 0) {
+    try { navigator.mediaSession.setPositionState({ duration: dur / 1000, position: pos / 1000, playbackRate: MUS_EL.playbackRate || 1 }); } catch {}
+  }
+  const KA = P()?.KeepAlive;
+  if (!KA) return;
+  KA.update({
+    playing, positionMs: pos, durationMs: dur, seekable: dur > 0,
+    title: it ? it.title : '',
+    artist: it ? ((creator(it.creatorId) || {}).username || '') : '',
+    cover: it && it.coverPath ? it.coverPath : ''
+  }).catch(() => {});
 }
 function musItem() { return Q[PS.index] || null; }
 function musDur() { const d = MUS_EL.duration; return (d && isFinite(d) && d > 0) ? d * 1000 : (curDur() || 0); }
 function musLoad(index, startMs, autoplay) {
-  (async () => { const cur = Q[PS.index]; if (!cur) return; const live = store.live('items').find(x => x.id === cur.id) || cur; if (live.lyrics && live.lyrics.trim()) return; const got = await readLyricsAuto(live); if (got && got.raw) { lyrCache.set(live.id, got.raw); await store.upsert('items', { ...live, lyrics: got.raw, lyricsAt: new Date().toISOString() }); mountLyricsAffordance(); mountLyricsPanel(); } })();
   const it = Q[index];
   if (!it) return;
   PS.index = index;
+  lyricsOn = false;
+  lyrPanelKey = '';
   miniHidden = false;
   musSeeking = false; musPending = null;
-  MUS_EL.src = conv(it.filePath);
+  PS.durationMs = it.durationMs || 0;
+  PS.positionMs = startMs || 0;
+  if (it.durationMs) durCache[it.id] = it.durationMs;
+  MUS_EL.src = mediaSrc(it);
   MUS_EL.load();
   const start = () => {
     if (startMs > 0) { try { MUS_EL.currentTime = startMs / 1000; } catch {} }
@@ -1750,9 +2108,28 @@ function musLoad(index, startMs, autoplay) {
   if (MUS_EL.readyState >= 3) start();
   else MUS_EL.addEventListener('canplay', start, { once: true });
   musMeta();
+  remoteUpdate(PS.playing);
   markPlayed(it);
   saveQueue();
   renderQueue(); renderRecent(); updatePlayerDOM();
+  (async () => {
+    const live = store.live('items').find(x => x.id === it.id) || it;
+    let raw = String(live.lyrics || '').trim();
+    if (raw === '') {
+      const got = await readLyricsAuto(live);
+      if (got && got.raw) {
+        raw = String(got.raw);
+        await store.upsert('items', { ...live, lyrics: raw, lyricsAt: new Date().toISOString() });
+      }
+    }
+    if (PS.index !== index) return;
+    if (raw !== '') lyrCache.set(it.id, raw); else lyrCache.delete(it.id);
+    lyricsOn = raw !== '';
+    lyrPanelKey = '';
+    mountLyricsAffordance();
+    mountLyricsPanel();
+    alignLyricsHead();
+  })();
 }
 function musPlay() {
   const pr = MUS_EL.play();
@@ -1772,25 +2149,30 @@ function musToggle() {
 }
 function musSeek(sec) {
   const dur = musDur();
-  if (!dur) return;
-  sec = Math.max(0, Math.min(dur - 20, sec * 1000)) / 1000;
+  if (dur <= 0) return;
+  sec = Math.max(0, Math.min(dur, sec * 1000)) / 1000;
   if (musSeeking) { musPending = sec; return; }
   musSeeking = true;
-  PS.positionMs = sec * 1000; paintSeek();
+  PS.positionMs = sec * 1000;
+  paintSeek();
   const done = () => {
     musSeeking = false;
-    if (musPending != null) { const p = musPending; musPending = null; musSeek(p); return; }
+    if (musPending != null) { const q = musPending; musPending = null; musSeek(q); return; }
     if (PS.playing) musPlay();
+    remoteUpdate(PS.playing);
   };
   try { MUS_EL.currentTime = sec; } catch { musSeeking = false; }
   if (MUS_EL.seeking) MUS_EL.addEventListener('seeked', done, { once: true });
   else setTimeout(done, 0);
 }
-function musStep(d) {
+function musStep(d, manual = true) {
   if (!Q.length) return;
   let i = PS.index + d;
-  if (i < 0) i = PS.repeat === 1 ? Q.length - 1 : 0;
-  if (i >= Q.length) { if (PS.repeat === 1) i = 0; else { musPause(); return; } }
+  if (i < 0) i = Q.length - 1;
+  if (i >= Q.length) {
+    if (manual || PS.repeat === 1) i = 0;
+    else { musPause(); return; }
+  }
   musLoad(i, 0, true);
 }
 function musState() {
@@ -1799,10 +2181,10 @@ function musState() {
   const d = MUS_EL.duration;
   if (d && isFinite(d) && d > 0) { PS.durationMs = d * 1000; const it = musItem(); if (it) durCache[it.id] = d * 1000; }
   updatePlayerDOM();
-  if (Date.now() - remoteAt > 1000) { remoteAt = Date.now(); remoteUpdate(PS.playing); }
+  if (Date.now() - remoteAt > 500) { remoteAt = Date.now(); remoteUpdate(PS.playing); }
   if (navigator.mediaSession && navigator.mediaSession.setPositionState && Date.now() - musMetaAt > 900) {
     musMetaAt = Date.now();
-    try { navigator.mediaSession.setPositionState({ duration: MUS_EL.duration || 0, position: Math.min(MUS_EL.currentTime || 0, MUS_EL.duration || 0), playbackRate: MUS_EL.playbackRate || 1 }); } catch {}
+    try { navigator.mediaSession.setPositionState({ duration: (musDur() || 0) / 1000, position: Math.min(MUS_EL.currentTime || 0, (musDur() || 0) / 1000), playbackRate: MUS_EL.playbackRate || 1 }); } catch {}
   }
 }
 function musMeta() {
@@ -1826,10 +2208,11 @@ function playContext(items, index, shuffle) {
   applyHear();
 }
 MUS_EL.addEventListener('timeupdate', musState);
-MUS_EL.addEventListener('loadedmetadata', () => { const it = musItem(); const d = MUS_EL.duration; if (it && d && isFinite(d) && d > 0 && !it.durationMs) { it.durationMs = Math.round(d * 1000); store.upsert('items', it); } musState(); });
+MUS_EL.addEventListener('durationchange', () => { musState(); remoteUpdate(PS.playing); });
+MUS_EL.addEventListener('loadedmetadata', () => { const it = musItem(); const d = MUS_EL.duration; if (it && d && isFinite(d) && d > 0) { durCache[it.id] = Math.round(d * 1000); PS.durationMs = Math.round(d * 1000); if (!it.durationMs) { it.durationMs = Math.round(d * 1000); store.upsert('items', it); } } musState(); remoteUpdate(PS.playing); });
 MUS_EL.addEventListener('play', () => { PS.playing = true; musMeta(); updatePlayerDOM(); remoteUpdate(true); });
 MUS_EL.addEventListener('pause', () => { PS.playing = false; updatePlayerDOM(); if (!musSeeking) remoteUpdate(false); });
-MUS_EL.addEventListener('ended', () => { if (PS.repeat === 2) { musSeek(0); musPlay(); } else musStep(1); });
+MUS_EL.addEventListener('ended', () => { if (PS.repeat === 2) { musSeek(0); musPlay(); } else musStep(1, false); });
 MUS_EL.addEventListener('error', () => { const it = musItem(); if (it) alert('Αδυναμία φόρτωσης ήχου: ' + it.title); });
 const KA0 = P()?.KeepAlive;
 if (KA0 && KA0.addListener) KA0.addListener('remote', e => {
@@ -1851,23 +2234,31 @@ if (navigator.mediaSession) {
     navigator.mediaSession.setActionHandler('seekforward', d => musSeek((MUS_EL.currentTime || 0) + ((d && d.seekOffset) || 10)));
   } catch {}
 }
-function curDur() { const c = Q[PS.index]; return (PS.durationMs > 0 ? PS.durationMs : 0) || (c && durCache[c.id]) || (c && c.durationMs) || 0; }
-function paintSeek() {
-  const dur = curDur();
-  const f = dur ? Math.min(1, PS.positionMs / dur) : 0;
-  const fl = document.getElementById('pp_seekfill'); const th = document.getElementById('pp_seekthumb'); const c = document.getElementById('pp_cur');
-  if (fl) fl.style.width = (f * 100) + '%';
-  if (th) th.style.left = (f * 100) + '%';
-  if (c) c.textContent = fmtDur(PS.positionMs);
+function curDur() {
+  const d = MUS_EL.duration;
+  if (d && isFinite(d) && d > 0) return Math.round(d * 1000);
+  if (PS.durationMs > 0) return PS.durationMs;
+  const c = Q[PS.index];
+  return (c && durCache[c.id]) || (c && c.durationMs) || 0;
 }
 function updatePlayerDOM() {
+const curIt = Q[PS.index];
+const hasLyr = curIt !== undefined && (String(curIt.lyrics || '').trim() !== '' || !!lyrCache.get(curIt.id));
+if (lyricsOn && hasLyr === false) {
+lyricsOn = false;
+lyrPanelKey = '';
+mountLyricsAffordance();
+mountLyricsPanel();
+}
+ensurePlayerBindings();
+positionSeekButtons();
   const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
   set('pp_play', el => { el.innerHTML = PS.playing ? ICON_PAUSE : ICON_PLAY; });
   set('mb_play', el => { el.innerHTML = PS.playing ? ICON_PAUSE : ICON_PLAY; });
   set('pp_shuf', el => el.classList.toggle('on', PS.shuffle));
   set('pp_rep', el => el.classList.toggle('on', PS.repeat !== 0));
   set('pp_cur', el => { el.textContent = fmtDur(PS.positionMs); });
-  set('pp_dur', el => { el.textContent = fmtDur(PS.durationMs); });
+  set('pp_dur', el => { el.textContent = fmtDur(musDur()); });
   if (!seekDrag && Date.now() > seekHoldUntil) paintSeek();
   const cur = Q[PS.index];
   set('mb_title', el => { el.textContent = cur ? cur.title : ''; });
@@ -1911,14 +2302,18 @@ function musicScreen() {
     '<div class="seek" id="pp_seek" role="slider" aria-label="Θέση αναπαραγωγής"><div class="seekfill" id="pp_seekfill"></div><div class="seekthumb" id="pp_seekthumb"></div></div>' +
     '<div class="row times"><span id="pp_cur">0:00</span><span id="pp_dur">0:00</span></div>' +
     '<div class="pcontrols">' +
-    '<button class="icon-btn" id="pp_shuf" aria-label="Τυχαία">' + ICON_SHUF + '</button>' +
-    '<button class="icon-btn" id="pp_prev" aria-label="Προηγούμενο">' + ICON_PREV + '</button>' +
-    '<button class="icon-btn" id="pp_back" aria-label="10 πίσω">' + ICON_BACK10 + '</button>' +
-    '<button class="icon-btn big" id="pp_play" aria-label="Play/Pause">' + ICON_PLAY + '</button>' +
-    '<button class="icon-btn" id="pp_fwd" aria-label="10 μπρος">' + ICON_FWD10 + '</button>' +
-    '<button class="icon-btn" id="pp_next" aria-label="Επόμενο">' + ICON_NEXT + '</button>' +
-    '<button class="icon-btn" id="pp_rep" aria-label="Επανάληψη">' + ICON_REP + '</button>' +
-    '</div>' +
+'<div class="pcgroup left">' +
+'<button class="icon-btn" id="pp_shuf" aria-label="Τυχαία">' + ICON_SHUF + '</button>' +
+'<button class="icon-btn" id="pp_prev" aria-label="Προηγούμενο">' + ICON_PREV + '</button>' +
+'<button class="icon-btn" id="pp_back" aria-label="10 πίσω">' + ICON_BACK10 + '</button>' +
+'</div>' +
+'<button class="icon-btn big" id="pp_play" aria-label="Play/Pause">' + ICON_PLAY + '</button>' +
+'<div class="pcgroup right">' +
+'<button class="icon-btn" id="pp_fwd" aria-label="10 μπρος">' + ICON_FWD10 + '</button>' +
+'<button class="icon-btn" id="pp_next" aria-label="Επόμενο">' + ICON_NEXT + '</button>' +
+'<button class="icon-btn" id="pp_rep" aria-label="Επανάληψη">' + ICON_REP + '</button>' +
+'</div>' +
+'</div>' +
     '<div class="row"><button class="btn small" id="pp_sleep">Ύπνος: off</button><button class="btn small" id="hr_open">Ακοή</button></div>' +
     '<div class="queue" id="pp_queue"></div>' +
     '</div></main>';
@@ -2181,7 +2576,7 @@ function closeLyrics(mode) {
   if (!panelEl) { finish(); return; }
   if (mode === 'electric' && prefersReduced() === false) {
     const r = panelEl.getBoundingClientRect();
-    const col = rgbStr(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')));
+    const col = rgbStr(palHi());
     panelEl.style.transition = 'transform .18s ease-in, opacity .18s ease-in';
     panelEl.style.transform = 'scale(.7)';
     panelEl.style.opacity = '0';
@@ -2265,8 +2660,8 @@ function mountLyricsChip() {
   } else {
     return;
   }
-  const tcH = hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary'));
-  const vio = mixRgb(tcH, [122, 44, 190], 0.5);
+  const tcH = palHi();
+  const vio = mixRgb(tcH, palHi(), 0.5);
   b.style.height = '18px';
   b.style.display = 'flex';
   b.style.alignItems = 'center';
@@ -2311,7 +2706,7 @@ function mountLyricsPanel() {
   const raw = live ? (lyrCache.get(live.id) || live.lyrics || '') : '';
   const animPref = prefs.lyricsAnim === '3' ? '3' : prefs.lyricsAnim === '2' ? '2' : (prefs.lyricsAnim === '1' || prefs.lyricsAnim === 'projector') ? '1' : 'default';
   const anim = (lyrRestoreSlide || prefersReduced()) ? 'default' : animPref;
-  const key = lyricsOn && raw.trim() ? live.id + '|' + animPref + '|' + raw.length : '';
+  const key = lyricsOn && raw.trim() ? live.id + '|' + animPref + '|' + raw.length + '|' + paletteSig() : '';
   const old = document.getElementById('lyrics_panel_container');
   if (lyricsMin) {
     if (lyrSyncStop) { lyrSyncStop(); lyrSyncStop = null; }
@@ -2338,9 +2733,9 @@ function mountLyricsPanel() {
   document.body.appendChild(d);
   const hull = d.querySelector('.lyr-hull');
   const panelEl = d.querySelector('.lyrics-panel');
-  const tc = hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary'));
+  const tc = palHi();
   if (hull) {
-    hull.style.backgroundColor = rgbStr(mixRgb(tc, [8, 3, 13], 0.82));
+    hull.style.backgroundColor = rgbStr(mixRgb(tc, palInk(), 0.82));
     hull.style.backgroundImage = 'repeating-linear-gradient(0deg,' + rgbaStr(tc, 0.05) + ' 0 1px,transparent 1px 3px),radial-gradient(120% 55% at 50% 0%,' + rgbaStr(tc, 0.16) + ',transparent 70%),radial-gradient(90% 40% at 50% 100%,' + rgbaStr(tc, 0.10) + ',transparent 70%)';
   }
   if (panelEl) {
@@ -2444,7 +2839,7 @@ function mountLyricsPanel() {
   if (anim !== 'default' && typeof CanvasRenderingContext2D !== 'undefined') {
     const cv = d.querySelector('.pj-canvas');
     const panel = d.querySelector('.lyrics-panel');
-    const col = rgbStr(hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary')));
+    const col = rgbStr(palHi());
     if (panel) {
       panel.style.opacity = '1';
       panel.style.clipPath = anim !== 'default' ? 'polygon(0px 0px,0px 0px,0px 0px)' : 'inset(0 0 100% 0)';
@@ -2491,7 +2886,7 @@ function mountLyricsAffordance() {
   b.setAttribute('aria-label', has ? 'Στίχοι ενεργοί ή ανενεργοί' : 'Εισαγωγή στίχων');
   if (has) b.textContent = lyricsOn ? 'Στίχοι ON' : 'Στίχοι OFF';
   else b.innerHTML = ICON_IMPORT;
-  const tc = hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--tertiary'));
+  const tc = palHi();
   if (has) {
     b.style.border = '1px solid ' + rgbStr(tc);
     b.style.background = lyricsOn ? rgbaStr(tc, 0.22) : 'rgba(25,29,33,.75)';

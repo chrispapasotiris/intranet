@@ -25,15 +25,9 @@ export function lyricsViewHTML(data) {
 const plug = () => (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Importer) || null;
 export async function readLyricsAuto(item) {
   if (item && item.lyrics && item.lyrics.trim()) return { source: 'store', raw: item.lyrics, lyrics: parseLRC(item.lyrics) };
+  if (item && item.lyricsRemoved === true) return null;
   const p = plug();
-  if (!p || !item || !item.filePath) return null;
-  if (/\.mp3$/i.test(item.filePath)) {
-    try {
-      const r = await p.readBytes({ path: item.filePath });
-      const txt = readUsult(fromB64(r.data));
-      if (txt && txt.trim()) return { source: 'embedded', raw: txt, lyrics: parseLRC(txt) };
-    } catch {}
-  }
+  if (p === null || !item || !item.filePath) return null;
   const base = item.filePath.replace(/\.[^.]+$/, '');
   for (const ext of ['.lrc', '.txt']) {
     try {
@@ -42,25 +36,51 @@ export async function readLyricsAuto(item) {
       if (txt.trim()) return { source: ext === '.lrc' ? 'lrc' : 'txt', raw: txt, lyrics: parseLRC(txt) };
     } catch {}
   }
+  if (/\.mp3$/i.test(item.filePath) && (item.sizeBytes || 0) < 12000000) {
+    try {
+      const r = await p.readBytes({ path: item.filePath });
+      const txt = readUsult(fromB64(r.data));
+      if (txt && txt.trim()) return { source: 'embedded', raw: txt, lyrics: parseLRC(txt) };
+    } catch {}
+  }
   return null;
 }
-export async function saveLyricsUnified(item, text) {
+export async function saveLyricsUnified(item, text, opts = {}) {
   const p = plug();
-  if (!p || !item || !item.filePath) return { mode: 'store', path: item ? item.filePath : '' };
-  if (/\.mp3$/i.test(item.filePath)) {
+  if (p === null || !item || !item.filePath) return { mode: 'store', path: item ? item.filePath : '' };
+  const base = item.filePath.replace(/\.[^.]+$/, '');
+  if (opts.embed !== false && /\.mp3$/i.test(item.filePath)) {
     try {
       const r = await p.readBytes({ path: item.filePath });
       const out = embedUslt(fromB64(r.data), text);
-      if (out) { await p.writeBytes({ path: item.filePath, data: toB64(out) }); return { mode: 'embedded', path: item.filePath }; }
+      if (out) {
+        await p.writeBytes({ path: item.filePath, data: toB64(out) });
+        let sha = null;
+        try {
+          const d = await crypto.subtle.digest('SHA-256', out);
+          sha = [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+        } catch {}
+        return { mode: 'embedded', path: item.filePath, audioChanged: true, sha256: sha, sizeBytes: out.length };
+      }
     } catch {}
   }
-  const path = item.filePath.replace(/\.[^.]+$/, '') + '.lrc';
   try {
+    const path = base + '.lrc';
     await p.writeBytes({ path, data: toB64(new TextEncoder().encode(text)) });
-    return { mode: 'sidecar', path };
-  } catch { return { mode: 'store', path: item.filePath }; }
+    return { mode: 'sidecar', path, audioChanged: false };
+  } catch { return { mode: 'store', path: item.filePath, audioChanged: false }; }
 }
-
+export async function removeLyrics(item) {
+  const p = plug();
+  const res = { cleared: true, sidecar: false };
+  if (p && item && item.filePath) {
+    const base = item.filePath.replace(/\.[^.]+$/, '');
+    for (const ext of ['.lrc', '.txt']) {
+      try { await p.deleteFile({ path: base + ext }); res.sidecar = true; } catch {}
+    }
+  }
+  return res;
+}
 export function lyricLineState(lines, t) {
   let idx = -1;
   for (let i = 0; i < lines.length; i++) {

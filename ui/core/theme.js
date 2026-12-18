@@ -1,7 +1,7 @@
-/* Τέσσερα κανάλια χρώματος τύπου Warframe: Primary / Secondary / Tertiary / Emissive.
+/* Πέντε κανάλια χρώματος: Primary / Secondary / Tertiary / Emissive / Highlight.
  * Όλα τα υπόλοιπα (surface, line, muted, hi, danger, ok, on-emissive) παράγονται από αυτά,
  * ώστε κάθε επιλογή χρήστη να αλλάζει ολόκληρη την εφαρμογή συνεκτικά. */
-export const CHANNELS = ['primary', 'secondary', 'tertiary', 'emissive'];
+export const CHANNELS = ['primary', 'secondary', 'tertiary', 'emissive', 'highlight'];
 export const DEFAULT_CHANNELS = {
   dark:  { primary: '#212121', secondary: '#e8e8e8', tertiary: '#04A4C0', emissive: '#e0a458' },
   light: { primary: '#ececec', secondary: '#262626', tertiary: '#04A4C0', emissive: '#a06b1f' }
@@ -56,3 +56,6 @@ export function randomChannels(mode) {
     ? { primary: hslHex(h, 14, 93), secondary: hslHex(h, 10, 15), tertiary: hslHex(h, 72, 38), emissive: hslHex(h2, 80, 42) }
     : { primary: hslHex(h, 12, 13), secondary: hslHex(h, 8, 92), tertiary: hslHex(h, 72, 45), emissive: hslHex(h2, 82, 60) };
 }
+
+
+for (const k of Object.keys(DEFAULT_CHANNELS)) { const d = DEFAULT_CHANNELS[k]; if (d.highlight === undefined) d.highlight = d.tertiary; }
