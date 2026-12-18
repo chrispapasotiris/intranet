@@ -18,7 +18,7 @@ import { extractUrl } from './core/share.js';
 import { encryptBackup, decryptBackup } from './core/crypto.js';
 import { buildSharePayload } from './core/sharefeed.js';
 import { buildMusicRepo, musicList } from './core/musicrepo.js';
-import { taxonomies, createTaxon, assignTaxon, tracksForTaxon, taxonCounts, removeTaxon } from './core/taxonomy.js';
+import { taxonomies, createTaxon, assignTaxon, convertTaxon, tracksForTaxon, taxonCounts, removeTaxon } from './core/taxonomy.js';
 import { sonesToPhon, phonToSones, compGains, allowedSeconds, weekKey } from './core/loudness.js';
 import { makeQueue } from './core/queue.js';
 import { CHANNELS, DEFAULT_CHANNELS, derive, randomChannels, VISUAL_CHANNELS } from './core/theme.js';
@@ -2634,7 +2634,7 @@ function scopedSelKeys() {
   if (mSel.indexOf('album:') === 0) { const al = mSel.slice(6).split('|')[0]; return aud.filter(i => (i.album || '') === al).map(i => i.id); }
   return aud.map(i => i.id);
 }
-function selEnter(mode, keys) { sel.mode = mode; sel.ids = new Set(keys); render(); }
+function selEnter(mode, keys) { sel.mode = mode; sel.ids = new Set(keys); sel.kind = mTab === 'langs' ? 'lang' : 'genre'; render(); }
 function selExit() { sel.mode = null; sel.ids = new Set(); render(); }
 async function selApply() {
   const kindEl = document.getElementById('sel_kind');
@@ -2650,7 +2650,7 @@ async function selApply() {
   selExit();
 }
 function taxCabinetHTML() {
-  const list = kind => taxonomies(store.data, kind).map(t => '<div class="row"><span class="qt">' + esc(t.name) + '</span><span class="muted">' + taxonCounts(store.data, kind)[t.id] + '</span><button class="btn small warn" data-taxdel="' + t.id + '">Διαγραφή</button></div>').join('') || '<p class="muted">Κανένα ακόμα.</p>';
+  const list = kind => taxonomies(store.data, kind).map(t => '<div class="row"><span class="qt">' + esc(t.name) + '</span><span class="muted">' + taxonCounts(store.data, kind)[t.id] + '</span><button class="btn small" data-taxkind="' + t.id + '">' + (kind === 'genre' ? '→ Γλώσσα' : '→ Είδος') + '</button><button class="btn small warn" data-taxdel="' + t.id + '">Διαγραφή</button></div>').join('') || '<p class="muted">Κανένα ακόμα.</p>';
   return '<p class="muted">Είδη (pop/rock/…) και γλώσσες. Σύνδεση: κράτημα σε τραγούδι ή σε καλλιτέχνη → selection mode → Σύνδεση. Η σύνδεση σε καλλιτέχνη πιάνει όλο το περιεχόμενό του.</p>' +
     '<div class="grp">Είδη</div>' + list('genre') +
     '<div class="row"><input type="text" id="tx_genre" placeholder="νέο είδος"><button class="btn small" id="tx_add_genre">Προσθήκη</button></div>' +
@@ -2662,6 +2662,19 @@ function wireTax() {
   const add = async kind => { const el = document.getElementById(kind === 'genre' ? 'tx_genre' : 'tx_lang'); const v = el && el.value.trim(); if (!v) return; await store.upsert('categories', createTaxon(v, kind)); render(); };
   on('tx_add_genre', () => add('genre'));
   on('tx_add_lang', () => add('lang'));
+  document.querySelectorAll('[data-taxkind]').forEach(b => {
+    b.onclick = async () => {
+      const id = b.dataset.taxkind;
+      const cur = (store.data.categories || []).find(c => c.id === id);
+      if (!cur) return;
+      const to = cur.kind === 'genre' ? 'lang' : 'genre';
+      const r = convertTaxon(store.data, id, to);
+      for (const c of r.categories) if (c.id === id) await store.upsert('categories', c);
+      for (const c of r.creators) if ((c[to] || []).includes(id)) await store.upsert('creators', c);
+      for (const i of r.items) if ((i[to] || []).includes(id)) await store.upsert('items', i);
+      render();
+    };
+  });
   document.querySelectorAll('[data-taxdel]').forEach(b => { b.onclick = async () => { const r = removeTaxon(store.data, b.dataset.taxdel); for (const c of r.categories) await store.upsert('categories', c); for (const c of r.creators) await store.upsert('creators', c); for (const i of r.items) await store.upsert('items', i); render(); }; });
 }
 function openLyricsEditor(id) {

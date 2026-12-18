@@ -26,6 +26,27 @@ export function assignTaxon(data, kind, taxonId, sel) {
   });
   return { creators, items };
 }
+export function convertTaxon(data, taxonId, newKind) {
+  if (!TAX_KINDS.includes(newKind)) throw new Error('Άγνωστος τύπος');
+  const t = (data.categories || []).find(c => c.id === taxonId);
+  if (!t) throw new Error('Άγνωστη καταχώρηση');
+  const from = taxField(t.kind);
+  const to = taxField(newKind);
+  const cats = data.categories || [];
+  const crs = data.creators || [];
+  const its = data.items || [];
+  if (from === to) return { categories: cats, creators: crs, items: its };
+  const now = new Date().toISOString();
+  const move = r => {
+    if (!(r[from] || []).includes(taxonId)) return r;
+    return { ...r, [from]: r[from].filter(x => x !== taxonId), [to]: Array.from(new Set([...(r[to] || []), taxonId])), updatedAt: now };
+  };
+  return {
+    categories: cats.map(c => c.id === taxonId ? { ...c, kind: newKind, color: newKind === 'genre' ? '#c2499f' : '#12808c', updatedAt: now } : c),
+    creators: crs.map(move),
+    items: its.map(move)
+  };
+}
 export function tracksForTaxon(data, kind, taxonId) {
   const f = taxField(kind);
   const cr = new Map((data.creators || []).map(c => [c.id, c]));
