@@ -346,7 +346,7 @@ function restoreUi() {
   if (['artists', 'playlists'].includes(u.mTab)) mTab = u.mTab;
   if (u.currentId && store.data.creators.some(c => c.id === u.currentId && !c.deleted)) currentId = u.currentId;
   if (u.colId && (u.colId === '__later' || store.live('collections').some(c => c.id === u.colId))) colId = u.colId;
-  if (u.mSel) mSel = u.mSel;
+  if (typeof u.mSel === 'string' && (['now', 'favorites', 'all'].includes(u.mSel) || u.mSel.startsWith('artist:') || u.mSel.startsWith('playlist:'))) mSel = u.mSel;
 }
 function exitSelectionMode() {
   if (sel.mode) selExit();
@@ -388,8 +388,11 @@ async function ingestBridgeReports() {
   } catch {}
 }
 function palInk() {
-  const cs = getComputedStyle(document.documentElement);
-  return hexRgb(cs.getPropertyValue('--bg')) || hexRgb(cs.getPropertyValue('--primary')) || [0, 0, 0];
+  try {
+    if (typeof getComputedStyle !== 'function') return [0, 0, 0];
+    const cs = getComputedStyle(document.documentElement);
+    return hexRgb(cs.getPropertyValue('--bg')) || hexRgb(cs.getPropertyValue('--primary')) || [0, 0, 0];
+  } catch { return [0, 0, 0]; }
 }
 function palHi() {
   try {
@@ -787,10 +790,10 @@ const audioCreators = new Set(store.live('items').filter(i => i.kind === 'audio'
       '<input type="text" id="linkin" placeholder="https://…">' +
       '<div class="row"><button class="btn" id="linkgo">Φιλτράρισμα</button></div>' +
       '<div id="linkout"></div>') +
-    cabinet('repo', 'Αποθετήριο',
+    (world === 'music' ? '' : cabinet('repo', 'Αποθετήριο',
       world === 'music'
         ? '<div class="catlist">' + buildMusicRepo(store.data).artists.map(a => '<button data-mopen="artist:' + a.id + '">' + esc(a.name) + '<span class="muted">' + a.count + '</span></button>').join('') + '</div>'
-        : '<div class="catlist">' + store.live('creators').filter(c => store.live('items').some(i => i.creatorId === c.id && i.kind !== 'audio')).slice().sort((a, b) => a.username.localeCompare(b.username, 'el')).map(c => '<button data-open="' + esc(c.id) + '">' + esc(c.username) + '<span class="muted">' + store.live('items').filter(i => i.creatorId === c.id && i.kind !== 'audio').length + '</span></button>').join('') + '</div>') +
+        : '<div class="catlist">' + store.live('creators').filter(c => store.live('items').some(i => i.creatorId === c.id && i.kind !== 'audio')).slice().sort((a, b) => a.username.localeCompare(b.username, 'el')).map(c => '<button data-open="' + esc(c.id) + '">' + esc(c.username) + '<span class="muted">' + store.live('items').filter(i => i.creatorId === c.id && i.kind !== 'audio').length + '</span></button>').join('') + '</div>')) +
     cabinet('cats', 'Κατηγορίες',
       '<input type="text" id="newcat" placeholder="όνομα κατηγορίας">' +
       '<div class="row"><button class="btn" id="addcat">Δημιουργία</button></div>' +
@@ -2193,6 +2196,7 @@ function musLoad(index, startMs, autoplay) {
   const it = Q[index];
   if (!it) return;
   PS.index = index;
+  const lyrWasOn = lyricsOn;
   lyricsOn = false;
   lyrPanelKey = '';
   miniHidden = false;
@@ -2225,7 +2229,7 @@ function musLoad(index, startMs, autoplay) {
     }
     if (PS.index !== index) return;
     if (raw !== '') lyrCache.set(it.id, raw); else lyrCache.delete(it.id);
-    lyricsOn = raw !== '';
+    lyricsOn = lyrWasOn && raw !== '';
     lyrPanelKey = '';
     mountLyricsAffordance();
     mountLyricsPanel();
@@ -2784,7 +2788,8 @@ function mountLyricsChip() {
     document.body.appendChild(b);
   }
   const tcH = palHi();
-  const vio = mixRgb(tcH, palHi(), 0.5);
+  const emRgb = (() => { try { return hexRgb(getComputedStyle(document.documentElement).getPropertyValue('--emissive')) || tcH; } catch { return tcH; } })();
+  const vio = mixRgb(tcH, emRgb, 0.5);
   b.style.height = '18px';
   b.style.display = 'flex';
   b.style.alignItems = 'center';

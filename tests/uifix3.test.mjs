@@ -98,3 +98,22 @@ test('το chip έχει πάντα ορατή θέση και δεν αλλοι
   assert.equal(body.includes('lyricsOn = false;'), false);
   assert.equal(body.includes('mountLyricsPanel();'), false);
 });
+
+test('οι στίχοι δεν ανάβουν μόνοι τους και κρατούν την πρόθεση του χρήστη', () => {
+  assert.ok(app.includes('const lyrWasOn = lyricsOn;'));
+  assert.ok(app.includes("lyricsOn = lyrWasOn && raw !== '';"));
+  assert.equal(app.includes("lyricsOn = raw !== '';"), false);
+});
+test('η αποθηκευμένη επιλογή μουσικής επικυρώνεται', () => {
+  assert.ok(app.includes("['now', 'favorites', 'all'].includes(u.mSel)"));
+  assert.equal(app.includes('if (u.mSel) mSel = u.mSel;'), false);
+});
+test('παλέτα: palInk φυλαγμένη και το chip έχει πραγματικό δεύτερο stop', () => {
+  const i = app.indexOf('function palInk()');
+  assert.ok(app.slice(i, app.indexOf('\n}', i)).includes("typeof getComputedStyle !== 'function'"));
+  assert.equal(app.includes('mixRgb(tcH, palHi(), 0.5)'), false);
+  assert.ok(app.includes('const vio = mixRgb(tcH, emRgb, 0.5);'));
+});
+test('το Αποθετήριο δεν εμφανίζεται στις ρυθμίσεις της μουσικής', () => {
+  assert.ok(app.includes("(world === 'music' ? '' : cabinet('repo', 'Αποθετήριο',"));
+});
