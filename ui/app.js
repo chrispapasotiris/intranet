@@ -2,6 +2,7 @@ import { APP_VERSION } from './version.js';
 import { coverCandidates, nativeSrc, placeCoverPlaceholder } from './core/cover.js';
 import { buildBridgeSnapshot, reportPatch } from './core/bridge.js';
 import { parseLRC, lyricsViewHTML, readLyricsAuto, saveLyricsUnified, syncLyricsTo, removeLyrics } from './lyrics.js';
+import { stripInvisible } from './core/textclean.js';
 import { mountLaser } from './core/laser.js';
 import { electricField } from './core/fx.js';
 import { Store } from './core/store.js';
@@ -1631,17 +1632,17 @@ function ensureLyricsRemove() {
   b.id = 'lyr_remove';
   b.className = 'btn warn';
   b.type = 'button';
-  b.textContent = 'Διαγραφή στίχων';
+  b.textContent = 'Αφαίρεση στίχων';
   b.className = 'btn small warn';
   b.onclick = async () => {
     const it = musItem();
     if (!it) return;
-    try { await removeLyrics(it); } catch {}
-    lyrCache.delete(it.id);
-    lyricsOn = false;
-    lyrPanelKey = '';
-    mountLyricsPanel();
-    mountLyricsAffordance();
+    const ta = document.getElementById('lyr_text');
+    if (ta !== null) {
+      ta.value = '';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta.focus();
+    }
     await store.upsert('items', { ...it, lyrics: '', lyricsRemoved: true, updatedAt: new Date().toISOString() });
     lyrCache.delete(it.id);
     lyricsOn = false;
@@ -2719,10 +2720,36 @@ function openLyricsEditor(id) {
   d.querySelectorAll('.upfoot button').forEach(b => {
     b.classList.add('btn', 'small');
   });
+  const ta = document.getElementById('lyr_text');
+  if (ta !== null) {
+    ta.addEventListener('paste', ev => {
+      const src = ev.clipboardData || window.clipboardData;
+      const txt = src ? src.getData('text/plain') : '';
+      if (!txt) return;
+      ev.preventDefault();
+      const clean = stripInvisible(txt);
+      ta.setRangeText(clean, ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
   document.getElementById('lyr_close').onclick = () => d.remove();
   document.getElementById('lyr_save').onclick = async () => {
     const v = document.getElementById('lyr_text').value;
-    await saveLyricsUnified(it, v);
+    const clean = stripInvisible(v);
+    if (clean.trim() === '') {
+      try { await removeLyrics(it); } catch {}
+      lyrCache.delete(it.id);
+      lyricsOn = false;
+      lyrPanelKey = '';
+      mountLyricsPanel();
+      mountLyricsAffordance();
+    } else {
+      await saveLyricsUnified(it, clean);
+      lyrCache.set(it.id, clean);
+      lyrPanelKey = '';
+      mountLyricsPanel();
+      mountLyricsAffordance();
+    }
     await store.upsert('items', { ...it, lyrics: v, lyricsAt: new Date().toISOString() });
     lyrCache.set(it.id, v);
     d.remove(); render();
