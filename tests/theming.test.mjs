@@ -19,6 +19,7 @@ test('παλέτα: κανένα καρφωτό βυσσινί/μελάνι σε
     assert.equal(css.includes(bad), false, bad);
   assert.equal(lz.includes("g.fillStyle = '#060309'"), false);
 });
-test('παλέτα: το handle παίρνει δεύτερο stop από το emissive', () => {
-  assert.ok(app.includes("getPropertyValue('--emissive')"));
+test('παλέτα: το handle δένεται στην παλέτα μέσω palHi', () => {
+  assert.ok(app.includes('const gtc = palHi();'));
+  assert.ok(app.includes("grip.style.border = '1px solid rgba(' + gtc.join(',') + ',0.55)'"));
 });

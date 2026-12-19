@@ -73,3 +73,28 @@ test('η palHi δεν καλεί τον εαυτό της και έχει πρα
 test('το resetFeed αδειάζει το feedShown μία φορά', () => {
   assert.equal(app.includes('feedShown = []; feedShown = [];'), false);
 });
+
+test('ένα grip, στη γραμμή κεφαλίδας, ίδια γεωμετρία και εμφάνιση', () => {
+  assert.ok(app.includes("headRow.insertBefore(gripEl, headRow.querySelector('select') || null);"));
+  assert.equal(app.includes('topEl.insertBefore(gripEl, topEl.firstChild);'), false);
+  assert.equal(app.includes('width:84px;height:16px;margin:4px auto 0'), false);
+  assert.ok(app.includes('width:66px;height:22px;margin:0'));
+  assert.equal(app.includes("grip.style.background = 'linear-gradient(100deg, '"), false);
+  const i = app.indexOf('function mountLyricsPanel(');
+  const body = app.slice(i, app.indexOf('\n}\n', i));
+  assert.ok(body.includes('alignLyricsHead();'));
+});
+test('το πλαίσιο αποκαλύπτεται ακόμα κι αν το laser δεν ολοκληρώσει', () => {
+  assert.ok(app.includes('const reveal = () =>'));
+  assert.ok(app.includes("cv.clientWidth === 0 || cv.clientHeight === 0"));
+  assert.ok(app.includes('}, 3200);'));
+});
+
+test('το chip έχει πάντα ορατή θέση και δεν αλλοιώνει την κατάσταση στίχων', () => {
+  const i = app.indexOf('function mountLyricsChip(');
+  const body = app.slice(i, app.indexOf('\n}', i));
+  assert.ok(body.includes("b.style.position = 'fixed';"));
+  assert.ok(body.includes('document.body.appendChild(b);'));
+  assert.equal(body.includes('lyricsOn = false;'), false);
+  assert.equal(body.includes('mountLyricsPanel();'), false);
+});

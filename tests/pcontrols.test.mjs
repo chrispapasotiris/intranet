@@ -17,12 +17,12 @@ test('επτά ίσες στήλες, μόνο δύο κύκλοι με ρητό
   assert.ok(b.includes('.pcontrols #pp_shuf{width:clamp(37px,12.4vw,50px) !important'));
   assert.ok(b.includes('.pcontrols #pp_play{width:clamp(48px,16.8vw,69px) !important'));
 });
-test('handle: ίδια γραμμή, γέμισμα Highlight→emissive, σκούρο βελάκι', () => {
+test('handle: ίδια γραμμή, ενιαίο περίγραμμα από την παλέτα', () => {
   assert.ok(app.includes('function alignLyricsHead'));
   assert.ok(app.includes("row.style.gridTemplateColumns = '1fr auto 1fr'"));
-  assert.ok(app.includes("grip.style.background = 'linear-gradient(100deg, ' + hi + ', ' + em + ')'"));
-  assert.ok(app.includes('grip.style.color = ink;'));
-  assert.ok(app.includes("cs.getPropertyValue('--emissive')"));
+  assert.ok(app.includes('const gtc = palHi();'));
+  assert.ok(app.includes("grip.style.background = 'rgba(' + gtc.join(',') + ',0.22)'"));
+  assert.ok(app.includes('grip.style.color = rgbStr(gtc);'));
   assert.ok(app.includes('alignLyricsHead();'));
 });
 test('μολυβάκι λευκό, scrollbar ανέπαφο', () => {
