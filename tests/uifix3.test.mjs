@@ -154,3 +154,8 @@ test("το handle LYRICS: floating μόνο εκτός του Τώρα παίζ�
   assert.ok(g < f);
   assert.ok(app.includes("selHost.appendChild(b);"));
 });
+test("CSS: grip χωρίς οριζόντια επικάλυψη και μπάρα κύλισης χωρίς μαύρο περίγραμμα", () => {
+  assert.ok(css.includes(".lyr-grip::before{inset:-8px 0}"));
+  assert.ok(css.includes("#lyr_anim{position:relative;z-index:3}"));
+  assert.ok(css.includes("border:0;border-radius:999px;box-shadow:none}"));
+});

@@ -820,6 +820,12 @@ select:focus,input:focus,textarea:focus{border-color:var(--hi);outline:none;box-
 .mheart.on,.star.on,.tstar.on{color:var(--hi)}
 .undopill,.uppanel{border-color:color-mix(in srgb,var(--hi) 45%,transparent)}
 .uphead{border-bottom-color:color-mix(in srgb,var(--hi) 30%,transparent)}
+.lyr-grip::before{inset:-8px 0}
+#lyr_anim{position:relative;z-index:3}
+.lyrics-content::-webkit-scrollbar{width:6px}
+.lyrics-content::-webkit-scrollbar-track{background:transparent}
+.lyrics-content::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--hi) 70%,transparent);border:0;border-radius:999px;box-shadow:none}
+.lyrics-content{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--hi) 70%,transparent) transparent}
 /* ui-layer */
 :root{--hi:var(--highlight,var(--tertiary));--em:var(--emissive,var(--hi));--sf:var(--surface,var(--primary,#191d21));--tx:var(--text,var(--secondary,#f2ecf7));--bgx:var(--bg,var(--primary,#141019))}
 .pcontrols{display:grid !important;grid-template-columns:repeat(7,minmax(0,1fr)) !important;align-items:center !important;justify-items:center !important;width:100% !important;max-width:100% !important;column-gap:0 !important;box-sizing:border-box !important;padding:0 !important;margin:14px 0 8px !important;overflow:visible !important}
