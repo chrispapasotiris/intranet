@@ -56,24 +56,9 @@ test('το κουμπί θέματος έφυγε από το topbar μαζί μ
   assert.equal(app.includes("on('themebtn'"), false);
   assert.equal(app.includes('savePrefs({ theme:'), false);
 });
-test('οι καρτέλες Είδη και Γλώσσες επαναφέρονται μετά από reload', () => {
-  assert.ok(app.includes("['artists', 'albums', 'playlists', 'genres', 'langs']"));
-});
-
-test('η καρτέλα Άλμπουμ εμφανίζεται μόνο όταν υπάρχουν πραγματικά album', () => {
-  assert.ok(app.includes("const realAlbums = repo.albums.filter(a => a.name !== 'Χωρίς άλμπουμ');"));
-  assert.ok(app.includes("if (mTab === 'albums' && realAlbums.length === 0) mTab = 'artists';"));
-  assert.ok(app.includes("(realAlbums.length ? '<button class=\"stab'"));
-});
-
 test('η Σύνδεση σέβεται τον τύπο που φαίνεται στην οθόνη', () => {
   assert.ok(app.includes("const kindEl = document.getElementById('sel_kind');"));
   assert.ok(app.includes("? kindEl.value : sel.kind;"));
   assert.ok(app.includes("closest('#sel_kind')"));
   assert.equal(app.includes('  const kind = sel.kind;\n'), false);
-});
-test('το κενό λέει την αλήθεια ανά καρτέλα', () => {
-  assert.ok(app.includes('Δεν υπάρχουν είδη.'));
-  assert.ok(app.includes('Δεν υπάρχουν γλώσσες.'));
-  assert.ok(app.includes("mTab === 'genres' ? 'Δεν υπάρχουν είδη."));
 });

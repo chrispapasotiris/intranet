@@ -343,7 +343,7 @@ function restoreUi() {
   const u = prefs.ui || {};
   if (u.world === 'music' || u.world === 'visual') world = u.world;
   if (['video', 'image', 'fav', 'later'].includes(u.feedKind)) feedKind = u.feedKind;
-  if (['artists', 'albums', 'playlists', 'genres', 'langs'].includes(u.mTab)) mTab = u.mTab;
+  if (['artists', 'playlists'].includes(u.mTab)) mTab = u.mTab;
   if (u.currentId && store.data.creators.some(c => c.id === u.currentId && !c.deleted)) currentId = u.currentId;
   if (u.colId && (u.colId === '__later' || store.live('collections').some(c => c.id === u.colId))) colId = u.colId;
   if (u.mSel) mSel = u.mSel;
@@ -750,7 +750,7 @@ const audioCreators = new Set(store.live('items').filter(i => i.kind === 'audio'
       '<label class="check"><input type="checkbox" id="encchk"> Κρυπτογράφηση αντιγράφου</label>' +
       '<input type="password" id="encpass" placeholder="κωδικός (για κρυπτογράφηση)">' +
       '<div class="row"><button class="btn small" id="exp">Backup JSON</button><button class="btn small" id="imp">Εισαγωγή backup</button></div>') +
-    (world === 'music' ? cabinet('tax', 'Είδη & Γλώσσες', taxCabinetHTML()) + cabinet('mset', 'Ρυθμίσεις μουσικής', musicSettingsHTML()) + cabinet('mfix', 'Τακτοποίηση καλλιτεχνών', mergeHTML()) + cabinet('mexp', 'Εξαγωγή ήχων πίσω', exportAudioHTML()) : '') +
+    (world === 'music' ? cabinet('mset', 'Ρυθμίσεις μουσικής', musicSettingsHTML()) + cabinet('mfix', 'Τακτοποίηση καλλιτεχνών', mergeHTML()) + cabinet('mexp', 'Εξαγωγή ήχων πίσω', exportAudioHTML()) : '') +
     cabinet('bridge', 'Σύνδεση με ρυθμό',
       '<label class="check"><input type="checkbox" id="br_en"' + (prefs.bridge && prefs.bridge.enabled ? ' checked' : '') + '> Ενεργή σύνδεση</label>' +
       '<label class="check"><input type="checkbox" id="br_provider"' + (prefs.bridgeProvider ? ' checked' : '') + '> Γέφυρα v2 — ροή σε ρυθμό (χωρίς αντίγραφα)</label>' +
@@ -2042,7 +2042,6 @@ function selLabel() {
   if (mSel === 'all') return 'Όλα';
   if (mSel.indexOf('artist:') === 0) return colName(null) || (store.live('creators').find(c => c.id === mSel.slice(7)) || {}).username || 'Καλλιτέχνης';
   if (mSel.indexOf('playlist:') === 0) return colName(mSel.slice(9)) || 'Playlist';
-  if (mSel.indexOf('album:') === 0) return mSel.slice(6).split('|')[1] || 'Άλμπουμ';
   return 'Μουσική';
 }
 const EQ_FREQS = [60, 230, 910, 3600, 14000];
@@ -2129,35 +2128,26 @@ function musicSettingsHTML() {
 function musicWorld() {
   if (mSel === 'now') return musicScreen();
   const repo = buildMusicRepo(store.data);
-  const realAlbums = repo.albums.filter(a => a.name !== 'Χωρίς άλμπουμ');
-  if (mTab === 'albums' && realAlbums.length === 0) mTab = 'artists';
   if (mSel) {
-    const list = mSel.startsWith('genre:') ? tracksForTaxon(store.data, 'genre', mSel.slice(6)) : mSel.startsWith('lang:') ? tracksForTaxon(store.data, 'lang', mSel.slice(5)) : musicList(store.data, mSel);
+    const list = musicList(store.data, mSel);
     return '<main><div class="music">' +
       '<div class="row listback"><button class="btn icononly" id="m_back" aria-label="Πίσω">‹</button><span class="muted">' + list.length + ' κομμάτια</span></div>' +
       '<div class="row"><button class="btn small" id="mx_copy2">Αντιγραφή πίσω</button><button class="btn small warn" id="mx_move2">Μεταφορά πίσω</button></div>' +
       selBannerHTML() + selBarHTML() + '<div class="queue mlist">' + list.map((i, k) => '<div class="qrow' + (sel.mode === 'tracks' && sel.ids.has(i.id) ? ' selon' : '') + '" data-mid="' + i.id + '"><button class="qmain" data-mplay="' + k + '"><span class="qn">' + (k + 1) + '</span><span class="qt">' + esc(i.title) + '</span><span class="muted">' + fmtDur(i.durationMs) + '</span></button>' + (mSel && mSel.startsWith('artist:') ? '<button class="qedit" data-lyr-edit="' + esc(i.id) + '" aria-label="Χειροκίνητοι στίχοι">' + ICON_PENCIL + '</button>' : '') + '<button class="mheart' + (i.starred ? ' on' : '') + '" data-mheart="' + esc(i.id) + '" aria-label="Αγαπημένο">' + ICON_HEART + '</button>' + (sel.mode === 'tracks' ? '<input type="checkbox" class="selcheck"' + (sel.ids.has(i.id) ? ' checked' : '') + ' tabindex="-1">' : '') + '</div>').join('') + '</div></div></main>';
   }
-  const rows = mTab === 'genres' || mTab === 'langs'
-    ? taxonomies(store.data, mTab === 'genres' ? 'genre' : 'lang').map(t => '<button class="qrow" data-mopen="' + (mTab === 'genres' ? 'genre:' : 'lang:') + t.id + '"><span class="qt">' + esc(t.name) + '</span><span class="muted">' + taxonCounts(store.data, mTab === 'genres' ? 'genre' : 'lang')[t.id] + '</span></button>')
-    : mTab === 'artists'
+  const rows = mTab === 'artists'
     ? repo.artists.map(a => '<button class="qrow' + (sel.mode === 'artists' && sel.ids.has(a.id) ? ' selon' : '') + '" data-mopen="artist:' + a.id + '"><span class="qt">' + esc(a.name) + '</span><span class="muted">' + a.count + '</span>' + (sel.mode === 'artists' ? '<input type="checkbox" class="selcheck"' + (sel.ids.has(a.id) ? ' checked' : '') + ' tabindex="-1">' : '') + '</button>')
-    : mTab === 'albums'
-      ? repo.albums.map(a => '<button class="qrow" data-mopen="album:' + esc(a.key) + '"><span class="qt">' + esc(a.name) + ' <span class="muted">· ' + esc(a.artist) + '</span></span><span class="muted">' + a.count + '</span></button>')
-      : [{ fav: true }].concat(repo.playlists).map(p => p.fav
+    : [{ fav: true }].concat(repo.playlists).map(p => p.fav
         ? '<button class="qrow favrow" data-mopen="favorites"><span class="qt">' + ICON_HEART + ' Αγαπημένα</span><span class="muted">' + store.live('items').filter(i => i.kind === 'audio' && i.starred).length + '</span></button>'
         : '<button class="qrow" data-mopen="playlist:' + p.id + '"><span class="qt">' + esc(p.name) + '</span><span class="muted">' + p.count + '</span></button>');
   return '<main><div class="music">' +
     '<div class="mrepohead">Αποθετήριο</div>' +
     '<div class="spacetabs">' +
     '<button class="stab' + (mTab === 'artists' ? ' on' : '') + '" data-mtab="artists">Καλλιτέχνες</button>' +
-    (realAlbums.length ? '<button class="stab' + (mTab === 'albums' ? ' on' : '') + '" data-mtab="albums">Άλμπουμ</button>' : '') +
     '<button class="stab' + (mTab === 'playlists' ? ' on' : '') + '" data-mtab="playlists">Playlists</button>' +
-    '<button class="stab' + (mTab === 'genres' ? ' on' : '') + '" data-mtab="genres">Είδη</button>' +
-    '<button class="stab' + (mTab === 'langs' ? ' on' : '') + '" data-mtab="langs">Γλώσσες</button>' +
     '</div>' +
     '<div class="row"><button class="btn small" data-mopen="all">Όλα (' + repo.all + ')</button></div>' +
-    selBannerHTML() + selBarHTML() + '<div class="queue mlist">' + (rows.join('') || '<p class="muted empty2">' + (mTab === 'genres' ? 'Δεν υπάρχουν είδη. Φτιάξε τα στο συρτάρι «Είδη & Γλώσσες» ή από τη μπάρα Σύνδεση με τύπο «Είδος».' : mTab === 'langs' ? 'Δεν υπάρχουν γλώσσες. Φτιάξε τες στο συρτάρι «Είδη & Γλώσσες».' : 'Κενό μουσικό αποθετήριο. Εισαγωγή ήχων από το συρτάρι.') + '</p>') + '</div></div></main>';
+    selBannerHTML() + selBarHTML() + '<div class="queue mlist">' + (rows.join('') || '<p class="muted empty2">Κενό μουσικό αποθετήριο. Εισαγωγή ήχων από το συρτάρι.</p>') + '</div></div></main>';
 }
 document.addEventListener('click', e => {
   const w = e.target.closest('[data-world]');
@@ -2592,7 +2582,7 @@ let qDrag = null;
 const sel = { mode: null, ids: new Set(), kind: 'genre' };
 function selKeys() {
   if (sel.mode === 'artists') return store.live('creators').map(c => c.id);
-  const list = mSel && mSel.startsWith('genre:') ? tracksForTaxon(store.data, 'genre', mSel.slice(6)) : mSel && mSel.startsWith('lang:') ? tracksForTaxon(store.data, 'lang', mSel.slice(5)) : mSel ? musicList(store.data, mSel) : allAudio();
+  const list = mSel ? musicList(store.data, mSel) : allAudio();
   return list.map(i => i.id);
 }
 function selBannerHTML() {
@@ -2631,7 +2621,6 @@ function scopedSelKeys() {
   const aud = allAudio();
   if (mSel.indexOf('artist:') === 0) return aud.filter(i => i.creatorId === mSel.slice(7)).map(i => i.id);
   if (mSel === 'favorites') return aud.filter(i => i.fav).map(i => i.id);
-  if (mSel.indexOf('album:') === 0) { const al = mSel.slice(6).split('|')[0]; return aud.filter(i => (i.album || '') === al).map(i => i.id); }
   return aud.map(i => i.id);
 }
 function selEnter(mode, keys) { sel.mode = mode; sel.ids = new Set(keys); sel.kind = mTab === 'langs' ? 'lang' : 'genre'; render(); }
