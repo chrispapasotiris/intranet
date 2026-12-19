@@ -375,6 +375,7 @@ function palInk() {
     return hexRgb(cs.getPropertyValue('--bg')) || hexRgb(cs.getPropertyValue('--primary')) || [0, 0, 0];
   } catch { return [0, 0, 0]; }
 }
+function rgbHex(c) { return '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }
 function palBeam() {
   try {
     if (typeof getComputedStyle !== 'function') return [255, 95, 210];
@@ -2724,7 +2725,7 @@ function closeLyrics(mode) {
   if (!panelEl) { finish(); return; }
   if (mode === 'electric' && prefersReduced() === false) {
     const r = panelEl.getBoundingClientRect();
-    const col = rgbStr(palBeam());
+    const col = '#' + palBeam().map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
     panelEl.style.transition = 'transform .18s ease-in, opacity .18s ease-in';
     panelEl.style.transform = 'scale(.7)';
     panelEl.style.opacity = '0';
@@ -3004,7 +3005,7 @@ function mountLyricsPanel() {
   if (anim !== 'default' && typeof CanvasRenderingContext2D !== 'undefined') {
     const cv = d.querySelector('.pj-canvas');
     const panel = d.querySelector('.lyrics-panel');
-    const col = rgbStr(palBeam());
+    const col = '#' + palBeam().map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
     if (panel) {
       panel.style.opacity = '1';
       panel.style.clipPath = anim !== 'default' ? 'polygon(0px 0px,0px 0px,0px 0px)' : 'inset(0 0 100% 0)';

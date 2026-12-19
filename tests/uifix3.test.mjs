@@ -185,11 +185,23 @@ test('η διαγραφή στίχων καθαρίζει και τη βιβλι
   assert.ok(app.includes('lyrCache.delete(live.id);'));
 });
 
-test('το λέιζερ ακολουθεί την παλέτα, όχι το καρφωμένο highlight', () => {
-  assert.ok(app.includes('function palBeam()'));
+test("το λέιζερ ακολουθεί την παλέτα και δέχεται hex ώστε να μη γυρίζει η καρφωμένη φούξια", () => {
+ assert.ok(app.includes("function palBeam()"));
+ const i = app.indexOf("function palBeam()");
+ const body = app.slice(i, app.indexOf(String.fromCharCode(10) + "}", i));
+ assert.ok(body.indexOf("--tertiary") < body.indexOf("--highlight"));
+ assert.ok(app.includes("const col = " + String.fromCharCode(39) + "#" + String.fromCharCode(39) + " + palBeam().map("));
+ assert.equal(app.includes("const col = rgbStr(palBeam());"), false);
+ assert.equal(app.includes("const col = rgbStr(palHi());"), false);
+});
+test('τα εφέ στίχων δέχονται hex, ώστε το hexRgb να μη γυρίζει την καρφωμένη φούξια', () => {
+  assert.ok(app.includes('function rgbHex(c)'));
+  assert.equal(app.includes('const col = rgbStr(palBeam());'), false);
+  assert.ok(app.includes("const col = '#' + palBeam().map("));
   const i = app.indexOf('function palBeam()');
   const body = app.slice(i, app.indexOf('\n}', i));
-  assert.ok(body.indexOf("--tertiary") < body.indexOf("--highlight"));
-  assert.ok(app.includes('const col = rgbStr(palBeam());'));
-  assert.equal(app.includes('const col = rgbStr(palHi());'), false);
+  assert.ok(body.indexOf('--tertiary') < body.indexOf('--highlight'));
+});
+test('καμία καρφωμένη φούξια στο CSS των στίχων', () => {
+  assert.equal(css.includes('rgba(180,80,180'), false);
 });

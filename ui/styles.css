@@ -701,7 +701,7 @@ html[data-world="visual"] #mfav { display: none; }
 .pj-canvas.pj-done{opacity:0;transition:opacity .45s ease}
 
 /* Tech/energy πλαίσιο στη φούξια του music mode */
-.lyrics-panel{border:1px solid var(--tertiary);box-shadow:0 0 0 1px color-mix(in srgb,var(--tertiary) 35%,transparent),0 0 28px color-mix(in srgb,var(--tertiary) 45%,transparent),inset 0 0 60px color-mix(in srgb,var(--tertiary) 10%,transparent);background:#0a0b0f;background-image:repeating-linear-gradient(0deg,color-mix(in srgb,var(--tertiary) 8%,transparent) 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,color-mix(in srgb,var(--tertiary) 5%,transparent) 0 1px,transparent 1px 28px),radial-gradient(ellipse at top,rgba(180,80,180,0.08) 0%,transparent 60%)}
+.lyrics-panel{border:1px solid var(--tertiary);box-shadow:0 0 0 1px color-mix(in srgb,var(--tertiary) 35%,transparent),0 0 28px color-mix(in srgb,var(--tertiary) 45%,transparent),inset 0 0 60px color-mix(in srgb,var(--tertiary) 10%,transparent);background:#0a0b0f;background-image:repeating-linear-gradient(0deg,color-mix(in srgb,var(--tertiary) 8%,transparent) 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,color-mix(in srgb,var(--tertiary) 5%,transparent) 0 1px,transparent 1px 28px),radial-gradient(ellipse at top,color-mix(in srgb,var(--tertiary) 8%,transparent) 0%,transparent 60%)}
 .lyrics-title{color:var(--tertiary);text-shadow:0 0 10px var(--tertiary)}
 .lyrics-line.active{color:var(--tertiary);text-shadow:0 0 12px var(--tertiary)}
 .pj-lead{position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(to right,transparent,var(--tertiary) 15%,#fff 50%,var(--tertiary) 85%,transparent);box-shadow:0 0 16px var(--tertiary);pointer-events:none}
