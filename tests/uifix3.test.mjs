@@ -117,3 +117,21 @@ test('παλέτα: palInk φυλαγμένη και το chip έχει πραγ
 test('το Αποθετήριο δεν εμφανίζεται στις ρυθμίσεις της μουσικής', () => {
   assert.ok(app.includes("(world === 'music' ? '' : cabinet('repo', 'Αποθετήριο',"));
 });
+
+test('η επαναφορά ουράς οπλίζει το audio και δεν ψεύδεται για την κατάσταση', () => {
+  const i = app.indexOf('function restoreQueue()');
+  const body = app.slice(i, app.indexOf('\n}', i));
+  assert.ok(body.includes('MUS_EL.src = mediaSrc(Q[PS.index]);'));
+  assert.ok(body.includes('MUS_EL.load();'));
+  assert.ok(body.indexOf('MUS_EL.load();') < body.indexOf('PS.loaded = true;'));
+});
+test('οι αυτόματοι στίχοι δεν γράφονται μόνιμα χωρίς επικύρωση', () => {
+  assert.equal(app.includes("lyrics: raw, lyricsAt:"), false);
+  assert.ok(app.includes("if (got && got.raw) raw = String(got.raw);"));
+});
+test('νεκρός κώδικας και τίτλοι αφαιρεθέντων έχουν φύγει', () => {
+  assert.equal(app.includes('function alignHighlight'), false);
+  assert.equal(app.includes('alignHighlight();'), false);
+  assert.equal(app.includes("mSel.startsWith('genre:')"), false);
+  assert.equal(app.includes("mSel.startsWith('lang:')"), false);
+});

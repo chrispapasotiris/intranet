@@ -138,25 +138,6 @@ function hiSeed(mode) {
   patch.hiSeeded = true;
   prefs = savePrefs(patch);
 })();
-function alignHighlight() {
-  if (prefs.hiSeeded === true) return;
-  const patch = {};
-  for (const bank of ['musicChannels']) {
-    const next = { ...(prefs[bank] || {}) };
-    for (const mode of ['dark', 'light']) {
-      const defs = bank === 'musicChannels' ? MUSIC_CHANNELS[mode] : DEFAULT_CHANNELS[mode];
-      const ch = { ...(next[mode] || {}) };
-      const seed = bank === 'musicChannels' ? defs.highlight : hiSeed(mode);
-      const cur = String(ch.highlight).toLowerCase();
-      if (ch.highlight === undefined || cur === String(defs.emissive).toLowerCase() || cur === String(defs.tertiary).toLowerCase()) ch.highlight = seed;
-      next[mode] = ch;
-    }
-    patch[bank] = next;
-  }
-  patch.hiSeeded = true;
-  prefs = savePrefs(patch);
-}
-alignHighlight();
 function themePref() {
   const t = (prefs.themes || {})[world];
   return ['light', 'dark', 'system'].includes(t) ? t : 'system';
@@ -2037,8 +2018,6 @@ function bindMusic() {
   document.querySelectorAll('[data-mheart]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleStar(b.dataset.mheart); const it = store.data.items.find(x => x.id === b.dataset.mheart); b.classList.toggle('on', !!(it && it.starred)); });
 }
 function selLabel() {
-  if (mSel && mSel.startsWith('genre:')) { const t = (store.data.categories || []).find(c => c.id === mSel.slice(6)); return t ? t.name : 'Είδος'; }
-  if (mSel && mSel.startsWith('lang:')) { const t = (store.data.categories || []).find(c => c.id === mSel.slice(5)); return t ? t.name : 'Γλώσσα'; }
   if (!mSel) return 'Μουσική';
   if (mSel === 'now') return 'Τώρα παίζει';
   if (mSel === 'favorites') return 'Αγαπημένα';
@@ -2222,10 +2201,7 @@ function musLoad(index, startMs, autoplay) {
     let raw = String(live.lyrics || '').trim();
     if (raw === '') {
       const got = await readLyricsAuto(live);
-      if (got && got.raw) {
-        raw = String(got.raw);
-        await store.upsert('items', { ...live, lyrics: raw, lyricsAt: new Date().toISOString() });
-      }
+      if (got && got.raw) raw = String(got.raw);
     }
     if (PS.index !== index) return;
     if (raw !== '') lyrCache.set(it.id, raw); else lyrCache.delete(it.id);
@@ -2569,7 +2545,12 @@ function restoreQueue() {
   Q = q.ids.map(id => byId.get(id)).filter(Boolean);
   if (!Q.length) return;
   PS.index = Math.max(0, Math.min(q.index || 0, Q.length - 1));
-  PS.shuffle = !!q.shuffle; PS.repeat = q.repeat || 0; PS.loaded = true; PS.playing = false;
+  PS.shuffle = !!q.shuffle; PS.repeat = q.repeat || 0; PS.playing = false;
+  PS.durationMs = Q[PS.index].durationMs || 0;
+  PS.positionMs = q.positionMs || 0;
+  MUS_EL.src = mediaSrc(Q[PS.index]);
+  MUS_EL.load();
+  PS.loaded = true;
 }
 /* Μετακίνηση στην ουρά: INSERT όχι swap — οι υπόλοιποι μετατοπίζονται κατά μία. */
 function moveQueue(from, to) {

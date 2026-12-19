@@ -15,7 +15,6 @@ test('χρώματα: το Highlight ξεκινά από τον τονισμό, 
   assert.equal(/MUSIC_CHANNELS\[k\]\.highlight = MUSIC_CHANNELS\[k\]\.emissive/.test(app), false);
   assert.ok(app.includes('MUSIC_CHANNELS[k].highlight = MUSIC_CHANNELS[k].tertiary'));
   assert.equal(/DEFAULT_CHANNELS\[m\]\.highlight = DEFAULT_CHANNELS\[m\]\.emissive/.test(theme), false);
-  assert.ok(app.includes('alignHighlight'));
 });
 test('χρώματα: όλες οι διαδραστικές επιφάνειες δένονται στο --hi', () => {
   for (const sel of ['.btn{', '.icon-btn{', '.chip{', '.badge{', '.seekthumb{', '.qrow.on{', '.drawer [data-cab] span{'])
