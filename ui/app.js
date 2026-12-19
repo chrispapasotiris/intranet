@@ -1631,11 +1631,17 @@ function ensureLyricsRemove() {
   b.id = 'lyr_remove';
   b.className = 'btn warn';
   b.type = 'button';
-  b.textContent = 'Αφαίρεση στίχων';
+  b.textContent = 'Διαγραφή στίχων';
+  b.className = 'btn small warn';
   b.onclick = async () => {
     const it = musItem();
     if (!it) return;
     try { await removeLyrics(it); } catch {}
+    lyrCache.delete(it.id);
+    lyricsOn = false;
+    lyrPanelKey = '';
+    mountLyricsPanel();
+    mountLyricsAffordance();
     await store.upsert('items', { ...it, lyrics: '', lyricsRemoved: true, updatedAt: new Date().toISOString() });
     lyrCache.delete(it.id);
     lyricsOn = false;
@@ -2707,8 +2713,12 @@ function openLyricsEditor(id) {
   const root = document.getElementById('overlayroot') || document.body;
   const d = document.createElement('div');
   d.className = 'uppanel'; d.id = 'lyredit';
-  d.innerHTML = '<div class="uphead"><strong>Στίχοι — ' + esc(it.title) + '</strong><button class="upx" id="lyr_close">×</button></div><div class="upbody"><textarea id="lyr_text" rows="12">' + esc(it.lyrics || '') + '</textarea></div><div class="upfoot"><button class="btn small" id="lyr_save">Αποθήκευση</button><button class="btn small warn" id="lyr_del">Διαγραφή στίχων</button></div>';
+  const hasLyrics = !!(it.lyrics || '').trim();
+  d.innerHTML = '<div class="uphead"><strong>Στίχοι — ' + esc(it.title) + '</strong><button class="upx" id="lyr_close">×</button></div><div class="upbody"><textarea id="lyr_text" rows="12">' + esc(it.lyrics || '') + '</textarea></div><div class="upfoot"><button class="btn small" id="lyr_save">' + (hasLyrics ? 'Αποθήκευση αλλαγών' : 'Αποθήκευση') + '</button></div>';
   root.appendChild(d);
+  d.querySelectorAll('.upfoot button').forEach(b => {
+    b.classList.add('btn', 'small');
+  });
   document.getElementById('lyr_close').onclick = () => d.remove();
   document.getElementById('lyr_save').onclick = async () => {
     const v = document.getElementById('lyr_text').value;
@@ -3431,20 +3441,3 @@ window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, M
   if (!I0 && F0) F0.writeFile({ path: 'boot.txt', data: String(Date.now()), directory: 'DATA', recursive: true, encoding: 'utf8' }).catch(() => {});
 })();
 
-document.addEventListener('click', async e => {
-  const b = e.target.closest && e.target.closest('#lyr_del');
-  if (b === null) return;
-  e.stopPropagation();
-  const cur = Q[PS.index];
-  if (!cur) return;
-  const live = store.live('items').find(x => x.id === cur.id) || cur;
-  await saveLyricsUnified(live, '');
-  lyrCache.delete(live.id);
-  lyricsOn = false;
-  lyrPanelKey = '';
-  const ed = document.getElementById('lyredit');
-  if (ed !== null) ed.remove();
-  mountLyricsPanel();
-  mountLyricsAffordance();
-  render();
-});

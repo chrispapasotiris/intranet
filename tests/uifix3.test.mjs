@@ -178,13 +178,12 @@ test('ήπιος τόνος: χωρίς λάμψη και με χρώμα κει
   assert.ok(app.includes("panel.style.filter = 'none';"));
   assert.ok(css.includes('#lyrics_panel_container[data-tone="calm"] .lyrics-title{color:var(--text);text-shadow:none}'));
 });
-test('η διαγραφή στίχων καθαρίζει και τη βιβλιοθήκη και την κρυφή μνήμη', () => {
-  assert.ok(app.includes('id="lyr_del"'));
-  assert.ok(app.includes("closest('#lyr_del')"));
-  assert.ok(app.includes("await saveLyricsUnified(live, '');"));
-  assert.ok(app.includes('lyrCache.delete(live.id);'));
+test("η διαγραφή στίχων καθαρίζει βιβλιοθήκη, κρυφή μνήμη και κατάσταση", () => {
+ assert.ok(app.includes("await removeLyrics(it);"));
+ assert.ok(app.includes("lyrCache.delete(it.id);"));
+ assert.ok(app.includes("mountLyricsAffordance();"));
+ assert.equal(app.includes("lyr_del"), false);
 });
-
 test("το λέιζερ ακολουθεί την παλέτα και δέχεται hex ώστε να μη γυρίζει η καρφωμένη φούξια", () => {
  assert.ok(app.includes("function palBeam()"));
  const i = app.indexOf("function palBeam()");
@@ -204,4 +203,19 @@ test('τα εφέ στίχων δέχονται hex, ώστε το hexRgb να �
 });
 test('καμία καρφωμένη φούξια στο CSS των στίχων', () => {
   assert.equal(css.includes('rgba(180,80,180'), false);
+});
+
+test('ο επεξεργαστής στίχων είναι πάνω από το πλαίσιο, με ένα κουμπί διαγραφής και ίσα μεγέθη', () => {
+  assert.ok(css.includes('#lyredit{z-index:200}'));
+  assert.equal(app.includes('id="lyr_del"'), false);
+  assert.equal(app.includes("closest('#lyr_del')"), false);
+  assert.equal(app.includes('Αφαίρεση στίχων'), false);
+  assert.ok(app.includes("b.textContent = 'Διαγραφή στίχων';"));
+  assert.ok(app.includes("b.className = 'btn small warn';"));
+  assert.ok(app.includes("b.classList.add('btn', 'small');"));
+  assert.ok(css.includes('#lyredit .upfoot .btn{flex:1 1 0;min-width:0;padding:9px 12px;font-size:.85rem;line-height:1.2}'));
+});
+test('η ετικέτα αποθήκευσης ξεχωρίζει πρώτη εισαγωγή από αλλαγή', () => {
+  assert.ok(app.includes("const hasLyrics = !!(it.lyrics || '').trim();"));
+  assert.ok(app.includes("(hasLyrics ? 'Αποθήκευση αλλαγών' : 'Αποθήκευση')"));
 });
