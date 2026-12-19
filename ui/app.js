@@ -328,7 +328,7 @@ function nextFeed() {
   return list[cur];
 }
 function resetFeed() {
-  bag = []; cursors.clear(); feedShown = []; feedShown = []; feedShown = [];
+  bag = []; cursors.clear(); feedShown = [];
   queue = (currentId || colId) ? [] : makeQueue(feedCreators().map(c => itemsOf(c)), { limit: prefs.dailyLimit || 0 });
   queuePos = 0;
 }
@@ -392,8 +392,11 @@ function palInk() {
   return hexRgb(cs.getPropertyValue('--bg')) || hexRgb(cs.getPropertyValue('--primary')) || [0, 0, 0];
 }
 function palHi() {
-  const cs = getComputedStyle(document.documentElement);
-  return hexRgb(cs.getPropertyValue('--highlight')) || palHi() || [255, 95, 210];
+  try {
+    if (typeof getComputedStyle !== 'function') return [255, 95, 210];
+    const cs = getComputedStyle(document.documentElement);
+    return hexRgb(cs.getPropertyValue('--highlight')) || hexRgb(cs.getPropertyValue('--tertiary')) || [255, 95, 210];
+  } catch { return [255, 95, 210]; }
 }
 function positionSeekButtons() {
   const row = document.querySelector('.pcontrols');

@@ -62,3 +62,14 @@ test('η Σύνδεση σέβεται τον τύπο που φαίνεται �
   assert.ok(app.includes("closest('#sel_kind')"));
   assert.equal(app.includes('  const kind = sel.kind;\n'), false);
 });
+
+test('η palHi δεν καλεί τον εαυτό της και έχει πραγματικό fallback', () => {
+  const i = app.indexOf('function palHi()');
+  const body = app.slice(app.indexOf("\n", i), app.indexOf('\n}', i));
+  assert.equal(body.includes('palHi()'), false);
+  assert.ok(body.includes("getPropertyValue('--tertiary')"));
+  assert.ok(body.includes("typeof getComputedStyle !== 'function'"));
+});
+test('το resetFeed αδειάζει το feedShown μία φορά', () => {
+  assert.equal(app.includes('feedShown = []; feedShown = [];'), false);
+});
