@@ -375,6 +375,13 @@ function palInk() {
     return hexRgb(cs.getPropertyValue('--bg')) || hexRgb(cs.getPropertyValue('--primary')) || [0, 0, 0];
   } catch { return [0, 0, 0]; }
 }
+function palBeam() {
+  try {
+    if (typeof getComputedStyle !== 'function') return [255, 95, 210];
+    const cs = getComputedStyle(document.documentElement);
+    return hexRgb(cs.getPropertyValue('--tertiary')) || hexRgb(cs.getPropertyValue('--emissive')) || hexRgb(cs.getPropertyValue('--highlight')) || [255, 95, 210];
+  } catch { return [255, 95, 210]; }
+}
 function palHi() {
   try {
     if (typeof getComputedStyle !== 'function') return [255, 95, 210];
@@ -393,33 +400,68 @@ function positionSeekButtons() {
 }
 function alignLyricsHead() {
   try {
-    const panel = document.querySelector('.lyrics-panel, #lyrpanel, .lyrpanel, [class*="lyrpanel"]');
+    const panel = document.querySelector('.lyrics-panel');
     if (panel === null) return;
     const label = Array.from(panel.querySelectorAll('*')).find(el => el.children.length === 0 && /ΣΤΙΧΟΙ/.test(el.textContent || ''));
     if (label === undefined) return;
     const row = label.parentElement;
-    const grip = panel.querySelector('[class*="grip"], [class*="handle"]');
+    const grip = panel.querySelector('.lyr-grip');
     const sel = row.querySelector('select');
-    if (grip !== null && grip.parentElement !== row) row.insertBefore(grip, sel || null);
-    row.style.display = 'grid';
-    row.style.gridTemplateColumns = '1fr auto 1fr';
+    const hull = panel.querySelector('.lyr-hull');
+    const box = document.getElementById('lyrics_panel_container');
+    const calm = prefs.lyricsTone === 'calm';
+    if (box !== null) box.dataset.tone = calm ? 'calm' : 'vivid';
+    let tone = document.getElementById('lyr_tone');
+    if (tone === null) {
+      tone = document.createElement('button');
+      tone.id = 'lyr_tone';
+      tone.type = 'button';
+      tone.setAttribute('aria-label', 'Χρώμα πλαισίου: ήπιο ή ενεργειακό');
+      tone.innerHTML = '<i class="lyr-dot-calm"></i><i class="lyr-dot-vivid"></i>';
+      tone.onclick = e => {
+        e.stopPropagation();
+        prefs = savePrefs({ lyricsTone: prefs.lyricsTone === 'calm' ? 'vivid' : 'calm' });
+        lyrPanelKey = '';
+        mountLyricsPanel();
+      };
+    }
+    let pen = document.getElementById('lyr_edit');
+    if (pen === null) {
+      pen = document.createElement('button');
+      pen.id = 'lyr_edit';
+      pen.type = 'button';
+      pen.setAttribute('aria-label', 'Επεξεργασία ή διαγραφή στίχων του τρέχοντος τραγουδιού');
+      pen.innerHTML = ICON_PENCIL;
+      pen.onclick = e => {
+        e.stopPropagation();
+        const cur = Q[PS.index];
+        if (cur) openLyricsEditor(cur.id);
+      };
+    }
+    let tools = row.querySelector('.lyr-tools');
+    if (tools === null) {
+      tools = document.createElement('span');
+      tools.className = 'lyr-tools';
+    }
+    if (pen.parentElement !== tools) tools.appendChild(pen);
+    if (sel !== null && sel.parentElement !== tools) tools.appendChild(sel);
+    row.appendChild(label);
+    row.appendChild(tone);
+    if (grip !== null) row.appendChild(grip);
+    row.appendChild(tools);
+    row.style.display = 'flex';
     row.style.alignItems = 'center';
     row.style.gap = '14px';
-    label.style.justifySelf = 'start';
+    row.style.gridTemplateColumns = 'none';
     if (grip !== null) {
-      grip.style.position = 'static';
-      grip.style.top = 'auto';
-      grip.style.left = 'auto';
-      grip.style.transform = 'none';
-      grip.style.margin = '0';
-      grip.style.justifySelf = 'center';
-      grip.style.alignSelf = 'center';
+      const gtc = palHi();
+      grip.style.margin = '0 auto';
+      grip.style.position = 'relative';
       grip.style.width = '66px';
       grip.style.height = '22px';
       grip.style.borderRadius = '999px';
       grip.style.display = 'grid';
       grip.style.placeItems = 'center';
-      const gtc = palHi();
       grip.style.background = 'rgba(' + gtc.join(',') + ',0.22)';
       grip.style.border = '1px solid rgba(' + gtc.join(',') + ',0.55)';
       grip.style.boxShadow = 'none';
@@ -430,9 +472,15 @@ function alignLyricsHead() {
         n.style.opacity = '1';
       });
     }
-    if (sel !== null) {
-      const w = sel.parentElement === row ? sel : sel.parentElement;
-      w.style.justifySelf = 'end';
+    tone.setAttribute('aria-pressed', String(calm));
+    const tc = palHi();
+    const ink = palInk();
+    if (calm) {
+      if (hull !== null) { hull.style.backgroundColor = rgbStr(ink); hull.style.backgroundImage = 'none'; }
+      panel.style.background = rgbStr(ink);
+      panel.style.filter = 'none';
+    } else if (hull !== null) {
+      hull.style.backgroundColor = rgbStr(mixRgb(tc, ink, 0.82));
     }
   } catch {}
 }
@@ -2658,7 +2706,7 @@ function openLyricsEditor(id) {
   const root = document.getElementById('overlayroot') || document.body;
   const d = document.createElement('div');
   d.className = 'uppanel'; d.id = 'lyredit';
-  d.innerHTML = '<div class="uphead"><strong>Στίχοι — ' + esc(it.title) + '</strong><button class="upx" id="lyr_close">×</button></div><div class="upbody"><textarea id="lyr_text" rows="12">' + esc(it.lyrics || '') + '</textarea></div><div class="upfoot"><button class="btn small" id="lyr_save">Αποθήκευση</button></div>';
+  d.innerHTML = '<div class="uphead"><strong>Στίχοι — ' + esc(it.title) + '</strong><button class="upx" id="lyr_close">×</button></div><div class="upbody"><textarea id="lyr_text" rows="12">' + esc(it.lyrics || '') + '</textarea></div><div class="upfoot"><button class="btn small" id="lyr_save">Αποθήκευση</button><button class="btn small warn" id="lyr_del">Διαγραφή στίχων</button></div>';
   root.appendChild(d);
   document.getElementById('lyr_close').onclick = () => d.remove();
   document.getElementById('lyr_save').onclick = async () => {
@@ -2676,7 +2724,7 @@ function closeLyrics(mode) {
   if (!panelEl) { finish(); return; }
   if (mode === 'electric' && prefersReduced() === false) {
     const r = panelEl.getBoundingClientRect();
-    const col = rgbStr(palHi());
+    const col = rgbStr(palBeam());
     panelEl.style.transition = 'transform .18s ease-in, opacity .18s ease-in';
     panelEl.style.transform = 'scale(.7)';
     panelEl.style.opacity = '0';
@@ -2956,7 +3004,7 @@ function mountLyricsPanel() {
   if (anim !== 'default' && typeof CanvasRenderingContext2D !== 'undefined') {
     const cv = d.querySelector('.pj-canvas');
     const panel = d.querySelector('.lyrics-panel');
-    const col = rgbStr(palHi());
+    const col = rgbStr(palBeam());
     if (panel) {
       panel.style.opacity = '1';
       panel.style.clipPath = anim !== 'default' ? 'polygon(0px 0px,0px 0px,0px 0px)' : 'inset(0 0 100% 0)';
@@ -3381,3 +3429,21 @@ window.__intranet = { store, render, playContext, musSeek, musStep, musToggle, M
   console.info('BOOT_MARK fs=', !!F0);
   if (!I0 && F0) F0.writeFile({ path: 'boot.txt', data: String(Date.now()), directory: 'DATA', recursive: true, encoding: 'utf8' }).catch(() => {});
 })();
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('#lyr_del');
+  if (b === null) return;
+  e.stopPropagation();
+  const cur = Q[PS.index];
+  if (!cur) return;
+  const live = store.live('items').find(x => x.id === cur.id) || cur;
+  await saveLyricsUnified(live, '');
+  lyrCache.delete(live.id);
+  lyricsOn = false;
+  lyrPanelKey = '';
+  const ed = document.getElementById('lyredit');
+  if (ed !== null) ed.remove();
+  mountLyricsPanel();
+  mountLyricsAffordance();
+  render();
+});

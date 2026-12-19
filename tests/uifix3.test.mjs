@@ -159,3 +159,37 @@ test("CSS: grip χωρίς οριζόντια επικάλυψη και μπάρ
   assert.ok(css.includes("#lyr_anim{position:relative;z-index:3}"));
   assert.ok(css.includes("border:0;border-radius:999px;box-shadow:none}"));
 });
+
+test('κεφαλίδα στίχων: διακόπτης τόνου και μολύβι κολλητά στην επιλογή κίνησης', () => {
+  assert.ok(app.includes("tone.id = 'lyr_tone';"));
+  assert.ok(app.includes('class="lyr-dot-calm"') && app.includes('class="lyr-dot-vivid"'));
+  assert.ok(app.includes("pen.id = 'lyr_edit';"));
+  assert.ok(app.includes('pen.innerHTML = ICON_PENCIL;'));
+  assert.ok(app.includes("tools.className = 'lyr-tools';"));
+  assert.ok(app.includes('if (pen.parentElement !== tools) tools.appendChild(pen);'));
+  assert.ok(app.includes('if (sel !== null && sel.parentElement !== tools) tools.appendChild(sel);'));
+  assert.ok(app.includes("row.style.display = 'flex';"));
+  assert.ok(css.includes('.lyr-tools{display:flex;align-items:center;gap:0;flex:none}'));
+  assert.ok(css.includes('#lyr_anim{margin-left:0;border-radius:0 6px 6px 0}'));
+});
+test('ήπιος τόνος: χωρίς λάμψη και με χρώμα κειμένου για διάβασμα', () => {
+  assert.ok(app.includes("const calm = prefs.lyricsTone === 'calm';"));
+  assert.ok(app.includes("box.dataset.tone = calm ? 'calm' : 'vivid';"));
+  assert.ok(app.includes("panel.style.filter = 'none';"));
+  assert.ok(css.includes('#lyrics_panel_container[data-tone="calm"] .lyrics-title{color:var(--text);text-shadow:none}'));
+});
+test('η διαγραφή στίχων καθαρίζει και τη βιβλιοθήκη και την κρυφή μνήμη', () => {
+  assert.ok(app.includes('id="lyr_del"'));
+  assert.ok(app.includes("closest('#lyr_del')"));
+  assert.ok(app.includes("await saveLyricsUnified(live, '');"));
+  assert.ok(app.includes('lyrCache.delete(live.id);'));
+});
+
+test('το λέιζερ ακολουθεί την παλέτα, όχι το καρφωμένο highlight', () => {
+  assert.ok(app.includes('function palBeam()'));
+  const i = app.indexOf('function palBeam()');
+  const body = app.slice(i, app.indexOf('\n}', i));
+  assert.ok(body.indexOf("--tertiary") < body.indexOf("--highlight"));
+  assert.ok(app.includes('const col = rgbStr(palBeam());'));
+  assert.equal(app.includes('const col = rgbStr(palHi());'), false);
+});
