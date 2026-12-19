@@ -404,7 +404,7 @@ function alignLyricsHead() {
     row.style.display = 'grid';
     row.style.gridTemplateColumns = '1fr auto 1fr';
     row.style.alignItems = 'center';
-    row.style.gap = '10px';
+    row.style.gap = '14px';
     label.style.justifySelf = 'start';
     if (grip !== null) {
       grip.style.position = 'static';
@@ -2758,6 +2758,7 @@ function mountLyricsChip() {
     b.style.borderRadius = (getComputedStyle(bar).borderTopLeftRadius || '14px') + ' ' + (getComputedStyle(bar).borderTopLeftRadius || '14px') + ' 0 0';
     document.body.appendChild(b);
   } else {
+    if (world === 'music' && mSel === 'now') return;
     b.id = 'lyrhandle'; b.className = 'lyrhandle';
     b.style.position = 'fixed';
     b.style.left = '12px';
@@ -2915,9 +2916,15 @@ function mountLyricsPanel() {
     let dy0 = null, downGrip = false;
     const grip = d.querySelector('.lyr-grip');
     if (grip) grip.addEventListener('pointerup', e => {
-      if (dy0 !== null && Math.abs(e.clientY - dy0) < 8) { e.stopPropagation(); minimizeLyrics(); }
+      if (downGrip && dy0 !== null && Math.abs(e.clientY - dy0) < 8) { e.stopPropagation(); minimizeLyrics(); }
     });
-    const down = e => { dy0 = e.clientY; downGrip = !!(e.target.closest && e.target.closest('.lyr-grip')); if (top.setPointerCapture && e.pointerId !== undefined) { try { top.setPointerCapture(e.pointerId); } catch {} } panelEl.style.transition = 'none'; };
+    const interactive = t => !!(t && t.closest && t.closest('select, option, input, textarea, button, a, label'));
+    const down = e => {
+      if (interactive(e.target) && !(e.target.closest && e.target.closest('.lyr-grip'))) { dy0 = null; downGrip = false; return; }
+      dy0 = e.clientY; downGrip = !!(e.target.closest && e.target.closest('.lyr-grip'));
+      if (top.setPointerCapture && e.pointerId !== undefined) { try { top.setPointerCapture(e.pointerId); } catch {} }
+      panelEl.style.transition = 'none';
+    };
     const move = e => { if (dy0 === null) return; const dy = Math.max(0, e.clientY - dy0); panelEl.style.transform = 'translateY(' + (dy * 0.7).toFixed(1) + 'px)'; panelEl.style.opacity = String(Math.max(0.25, 1 - dy / 420)); };
     const up = e => { if (dy0 === null) return; const dy = Math.max(0, e.clientY - dy0); dy0 = null;
       if (downGrip && dy < 8) { downGrip = false; e.stopPropagation(); minimizeLyrics(); return; }
@@ -2929,9 +2936,9 @@ function mountLyricsPanel() {
   }
   if (panelEl) {
     let downY = null, taps = 0, tTap = 0;
-    panelEl.addEventListener('pointerdown', e => { downY = e.clientY; });
+    panelEl.addEventListener('pointerdown', e => { downY = (e.target.closest && e.target.closest('select, option, input, textarea, button, a, label')) ? null : e.clientY; });
     panelEl.addEventListener('pointerup', e => {
-      if (e.target.closest && e.target.closest('.lyr-grip')) return;
+      if (e.target.closest && (e.target.closest('.lyr-grip') || e.target.closest('select, option, input, textarea, button, a, label'))) return;
       if (downY === null || Math.abs(e.clientY - downY) > 8) { downY = null; return; }
       downY = null;
       const now = Date.now();

@@ -135,3 +135,22 @@ test('νεκρός κώδικας και τίτλοι αφαιρεθέντων �
   assert.equal(app.includes("mSel.startsWith('genre:')"), false);
   assert.equal(app.includes("mSel.startsWith('lang:')"), false);
 });
+
+test('οι χειρονομίες του πλαισίου δεν καταπίνουν την επιλογή κίνησης', () => {
+  assert.ok(app.includes("const interactive = t => !!(t && t.closest && t.closest('select, option, input, textarea, button, a, label'));"));
+  assert.ok(app.includes("if (interactive(e.target) && !(e.target.closest && e.target.closest('.lyr-grip'))) { dy0 = null; downGrip = false; return; }"));
+  assert.ok(app.includes('if (downGrip && dy0 !== null'));
+  assert.ok(app.includes("e.target.closest('.lyr-grip') || e.target.closest('select, option, input, textarea, button, a, label')"));
+  assert.ok(app.includes("row.style.gap = '14px';"));
+});
+test("το handle LYRICS: floating μόνο εκτός του Τώρα παίζει", () => {
+  const Q = String.fromCharCode(39);
+  const g = app.indexOf("if (world === " + Q + "music" + Q + " && mSel === " + Q + "now" + Q + ") return;");
+  const f = app.lastIndexOf("b.style.position = " + Q + "fixed" + Q + ";");
+  const host = app.indexOf("findMiniBar()");
+  assert.ok(g > 0);
+  assert.ok(f > 0);
+  assert.ok(host > 0 && g > host);
+  assert.ok(g < f);
+  assert.ok(app.includes("selHost.appendChild(b);"));
+});
