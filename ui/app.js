@@ -2714,8 +2714,9 @@ function openLyricsEditor(id) {
   const root = document.getElementById('overlayroot') || document.body;
   const d = document.createElement('div');
   d.className = 'uppanel'; d.id = 'lyredit';
-  const hasLyrics = !!(it.lyrics || '').trim();
-  d.innerHTML = '<div class="uphead"><strong>Στίχοι — ' + esc(it.title) + '</strong><button class="upx" id="lyr_close">×</button></div><div class="upbody"><textarea id="lyr_text" rows="12">' + esc(it.lyrics || '') + '</textarea></div><div class="upfoot"><button class="btn small" id="lyr_save">' + (hasLyrics ? 'Αποθήκευση αλλαγών' : 'Αποθήκευση') + '</button></div>';
+  const seed = lyrCache.get(it.id) || it.lyrics || '';
+  const hasLyrics = !!seed.trim();
+  d.innerHTML = '<div class="uphead"><strong>Στίχοι — ' + esc(it.title) + '</strong><button class="upx" id="lyr_close">×</button></div><div class="upbody"><textarea id="lyr_text" rows="12">' + esc(seed) + '</textarea></div><div class="upfoot"><button class="btn small" id="lyr_save">' + (hasLyrics ? 'Αποθήκευση αλλαγών' : 'Αποθήκευση') + '</button></div>';
   root.appendChild(d);
   d.querySelectorAll('.upfoot button').forEach(b => {
     b.classList.add('btn', 'small');

@@ -215,10 +215,11 @@ test("ο επεξεργαστής στίχων είναι πάνω από το �
   assert.ok(css.includes("#lyredit .upfoot .btn{flex:1 1 0;min-width:0;padding:9px 12px;font-size:.85rem;line-height:1.2}"));
 });
 test('η ετικέτα αποθήκευσης ξεχωρίζει πρώτη εισαγωγή από αλλαγή', () => {
-  assert.ok(app.includes("const hasLyrics = !!(it.lyrics || '').trim();"));
+  assert.ok(app.includes("const seed = lyrCache.get(it.id) || it.lyrics || '';"));
+  assert.ok(app.includes('const hasLyrics = !!seed.trim();'));
   assert.ok(app.includes("(hasLyrics ? 'Αποθήκευση αλλαγών' : 'Αποθήκευση')"));
+  assert.equal(app.includes("const hasLyrics = !!(it.lyrics || '').trim();"), false);
 });
-
 test('η επικόλληση στίχων καθαρίζει αόρατους χαρακτήρες επιτόπου', () => {
   assert.ok(app.includes("import { stripInvisible } from './core/textclean.js';"));
   assert.ok(app.includes("ta.addEventListener('paste', ev => {"));
@@ -232,4 +233,11 @@ test('αφαίρεση αδειάζει το πεδίο, και το κενό σ
   assert.ok(app.includes('await removeLyrics(it);'));
   assert.ok(app.includes('lyrCache.delete(it.id);'));
   assert.ok(app.includes('await saveLyricsUnified(it, clean);'));
+});
+
+test("ο επεξεργαστής ανοίγει με τους πραγματικούς στίχους, και από την κρυφή μνήμη", () => {
+  const Q = String.fromCharCode(39);
+  assert.ok(app.includes("const seed = lyrCache.get(it.id) || it.lyrics || " + Q + Q + ";"));
+  assert.ok(app.includes("const hasLyrics = !!seed.trim();"));
+  assert.ok(app.includes("esc(seed)"));
 });
