@@ -10,7 +10,7 @@
     "phone": "bash scripts/phone.sh",
     "lint": "eslint ui tests",
     "version:sync": "node scripts/sync-version.mjs",
-    "pretest": "node scripts/sync-version.mjs"
+    "pretest": "node scripts/sync-version.mjs && sha256sum -c VENDOR.lock"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
@@ -20,8 +20,8 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0",
-    "jsdom": "^24.0.0",
-    "eslint": "^10.0.0"
+    "eslint": "^10.0.0",
+    "jsdom": "^24.0.0"
   },
   "overrides": {
     "tar": "8.0.2"
